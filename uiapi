@@ -1,0 +1,156 @@
+--juju ui clone
+
+
+
+local Library = {}
+Library["__index"] = Library
+Library["Font"] = Enum["Font"]["Arial"]
+Library["Flags"] = flags
+Library["Theme"] = menu["colors"]
+
+function Library:CreateWindow(window_config)
+    window_config = window_config or {}
+
+    if window_config["Title"] then
+        juju_text["Text"] = window_config["Title"]
+        menu["sidebar"] = math_max(145, 65 + floor(juju_text["TextBounds"]["X"]))
+        menu["width"] = 475 + menu["sidebar"]
+    end
+    if window_config["Footer"] then
+        build_text["Text"] = window_config["Footer"]
+    end
+    if window_config["Accent"] then -- Color3
+        menu.set_accent_color(window_config["Accent"])
+    end
+    for name, color in window_config["Colors"] or {} do 
+        if menu["colors"][name] then
+            menu["colors"][name] = color
+        end
+    end
+
+    local window = setmetatable({
+        ["config"] = window_config,
+        ["groups"] = menu["groups"],
+    }, Library)
+
+    if window_config["AutoShow"] == false then
+        if not menu["touch_box"] then
+            pop_menu(true)
+        end
+    end
+
+    Library["Window"] = window
+    return window
+end
+
+function Library:Toggle() pop_menu() end
+function Library:IsOpen() return menu.is_menu_open() end
+function Library:Notify(text, icon_type, duration)
+    return menu["new_notification"](text, icon_type, duration)
+end
+function Library:SetAccent(color) menu.set_accent_color(color) end
+function Library:GetFlag(flag) return flags[flag] end
+function Library:SetFlag(flag, value) flags[flag] = value end
+
+function Library:Unload()
+    getgenv()["_JUJU"] and getgenv()["_JUJU"]()
+end
+
+
+function Library:AddTabGroup(name)
+    return menu.create_group(name)
+end
+
+function Library:CreateTab(name) return self:create_tab(name) end -- group method passthrough
+
+
+local element_api = {}
+element_api["__index"] = element_api
+
+function Library:AddSection(tab, name, side, size)
+    return tab["group"]:create_section(tab["name"], name, side or 1, size or 1)
+end
+
+
+
+function element_api:CreateToggle(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["toggle"] = {
+        ["default"] = cfg["Default"], ["flag"] = cfg["Flag"]
+    }})
+end
+
+function element_api:CreateSlider(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["slider"] = {
+        ["min"] = cfg["Min"], ["max"] = cfg["Max"],
+        ["default"] = cfg["Default"], ["suffix"] = cfg["Suffix"],
+        ["prefix"] = cfg["Prefix"], ["decimals"] = cfg["Decimals"],
+        ["flag"] = cfg["Flag"],
+    }})
+end
+
+function element_api:CreateDropdown(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["dropdown"] = {
+        ["options"] = cfg["Options"], ["default"] = cfg["Default"],
+        ["multi"] = cfg["Multi"], ["requires_one"] = cfg["RequiresOne"],
+        ["flag"] = cfg["Flag"],
+    }})
+end
+
+function element_api:CreateColorpicker(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["colorpicker"] = {
+        ["default_color"] = cfg["Default"], ["default_transparency"] = cfg["DefaultTransparency"] or 0,
+        ["color_flag"] = cfg["Flag"], ["transparency_flag"] = cfg["TransparencyFlag"] or (cfg["Flag"] and cfg["Flag"].."_transparency"),
+    }})
+end
+
+function element_api:CreateButton(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["button"] = {
+        ["confirmation"] = cfg["Confirmation"],
+    }})
+end
+
+function element_api:CreateTextbox(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["textbox"] = {
+        ["flag"] = cfg["Flag"], 
+    }})
+end
+
+function element_api:CreateKeybind(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["keybind"] = {
+        ["flag"] = cfg["Flag"],
+    }})
+end
+
+function element_api:CreateInfo(cfg)
+    return self:create_element({["name"] = cfg["Text"]}, {["info"] = {}})
+end
+
+local real_create_section = menu.create_group and nil
+do
+    local mt = {}
+    Library["SectionAPI"] = element_api
+end
+
+local original_create_group = menu.create_group
+function menu.create_group(name)
+    local g = original_create_group(name)
+    local original_create_tab = g.create_tab
+    function g:create_tab(tab_name)
+        local t = original_create_tab(self, tab_name)
+        local original_create_section = t["group"] and self.create_section
+        local original = self.create_section
+        function self:create_section(tab_n, sec_name, side, size, y)
+            local s = original(self, tab_n, sec_name, side, size, y)
+            if s then
+                for k, v in element_api do
+                    if k ~= "__index" then rawset(s, k, v) end
+                end
+            end
+            return s
+        end
+        return t
+    end
+    return g
+end
+
+return Library
