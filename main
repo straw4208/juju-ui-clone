@@ -8819,6 +8819,9 @@ end
 
 return window
 end
+
+end
+
 function Library:GetFlag(flag)
     return self.Flags[flag]
 end
