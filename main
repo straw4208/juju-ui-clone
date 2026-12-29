@@ -366,8 +366,9 @@ function Library:OverrideConfig(name)
 
     local folder = self.ConfigsFolder or "sleepless/Configs"
     if type(makefolder) == "function" then
-        if type(isfolder) ~= "function" or not isfolder("sleepless") then
-            pcall(makefolder, "sleepless")
+        local root = folder:match("^([^/\\]+)") or "sleepless"
+        if type(isfolder) ~= "function" or not isfolder(root) then
+            pcall(makefolder, root)
         end
         if type(isfolder) ~= "function" or not isfolder(folder) then
             pcall(makefolder, folder)
@@ -439,9 +440,108 @@ function Library:CreateWindow(config)
         initial_base_offset = 75,
         ordered_groups = {},
         viewports = {},
+        passthroughs = {},
         dragging_viewport = false,
         theme = ""
     }
+
+    local function resolve_config_location()
+        local candidates = {}
+
+        if type(config) == "table" and type(config["ConfigLocation"]) == "string" then
+            candidates[#candidates + 1] = config["ConfigLocation"]
+        end
+
+        local env = _G
+        if type(getgenv) == "function" then
+            local ok, result = pcall(getgenv)
+            if ok and type(result) == "table" then
+                env = result
+            end
+        end
+
+        if type(env) == "table" then
+            candidates[#candidates + 1] = env["ConfigLocation"]
+            candidates[#candidates + 1] = env["CONFIGLOCATION"]
+            candidates[#candidates + 1] = env["configlocation"]
+            candidates[#candidates + 1] = env["SleeplessConfigLocation"]
+        end
+
+        if type(Library) == "table" then
+            candidates[#candidates + 1] = Library["ConfigLocation"]
+            candidates[#candidates + 1] = Library["RootFolder"]
+        end
+
+        candidates[#candidates + 1] = "sleepless"
+
+        for i = 1, #candidates do
+            local value = candidates[i]
+            if type(value) == "string" then
+                local clean = value:gsub("^%s+", ""):gsub("%s+$", ""):gsub("[/\\]+$", "")
+                if clean ~= "" and clean ~= "." then
+                    return clean
+                end
+            end
+        end
+
+        return "sleepless"
+    end
+
+    local root_folder = resolve_config_location()
+    menu["root_folder"] = root_folder
+
+    local animations_enabled = true
+
+    if type(config["Animations"]) == "boolean" then
+        animations_enabled = config["Animations"]
+    elseif type(Library["Animations"]) == "boolean" then
+        animations_enabled = Library["Animations"]
+    end
+
+    menu["animations_enabled"] = animations_enabled
+
+    local syncing_animation_toggle = false
+
+
+    local function apply_animations_state(enabled)
+        animations_enabled = enabled == true
+        menu["animations_enabled"] = animations_enabled
+        return animations_enabled
+    end
+
+    local function set_animations_state(enabled)
+        apply_animations_state(enabled)
+
+        local toggle = menu["animation_toggle"]
+
+        if toggle and toggle["set_toggle"] and not syncing_animation_toggle then
+            syncing_animation_toggle = true
+            pcall(function() toggle:set_toggle(animations_enabled) end)
+            syncing_animation_toggle = false
+        end
+
+        return animations_enabled
+    end
+
+    local base_tween = tween
+
+    local tween = function(object, properties, easing_style, direction, duration)
+        if not animations_enabled then
+            for property, value in properties do
+                if property == "tween_position" then
+                    object["Position"] = value
+                elseif property == "tween_size" then
+                    object["Size"] = value
+                else
+                    object[property] = value
+                end
+            end
+
+            return
+        end
+
+        return base_tween(object, properties, easing_style, direction, duration)
+    end
 
     local is_mobile = (user_input_service["TouchEnabled"] and not user_input_service["MouseEnabled"])
     or menu["touch_only"] == true
@@ -545,9 +645,9 @@ end
             ["data.dat"] = [[{"notifications":true,"theme":"","favorites":[]}]]
         }
 
-        if not isfolder("sleepless") then makefolder("sleepless") end
-        if not isfolder("sleepless/Configs") then makefolder("sleepless/Configs") end
-        if not isfolder("sleepless/Theme") then makefolder("sleepless/Theme") end
+        if not isfolder(root_folder) then makefolder(root_folder) end
+        if not isfolder(root_folder.."/Configs") then makefolder(root_folder.."/Configs") end
+        if not isfolder(root_folder.."/Theme") then makefolder(root_folder.."/Theme") end
 
         local recursive_check
 
@@ -565,7 +665,7 @@ end
             end
         end
 
-        recursive_check("sleepless/", files)
+        recursive_check(root_folder.."/", files)
     end
 
     menu["touch_only"] = user_input_service["TouchEnabled"] and not user_input_service["KeyboardEnabled"]
@@ -607,8 +707,7 @@ end
             ["lines"] = "8;0,0,8,2,4;0,3,8,2,4;0,6,8,2,4",
             ["cog"] = "10;4,0,2,3,4;1,1,2,2,4;7,1,1,8,4;8,1,1,2,4;3,2,1,2,4;6,2,1,2,4;2,3,1,6,4;0,4,2,2,4;8,4,2,2,4;3,6,1,2,4;6,6,1,2,4;1,7,1,2,4;4,7,2,3,4;8,7,1,2,4",
             ["cursor"] = "24;2,0,2,1,1;1,1,1,18,2;2,1,2,17,4;4,1,1,1,2;4,2,1,16,4;5,2,1,1,3;5,3,1,14,4;6,3,1,1,3;6,4,1,11,4;7,4,1,1,3;7,5,1,10,4;8,5,1,1,3;8,6,1,9,4;9,6,1,1,3;9,7,1,8,4;10,7,1,1,3;10,8,1,7,4;11,8,1,1,3;11,9,1,6,4;12,9,1,1,3;12,10,1,5,4;13,10,1,1,3;13,11,1,4,4;14,11,1,1,1;14,12,1,2,4;15,12,1,1,1;15,13,1,1,2;14,14,1,1,2;6,15,1,1,2;5,17,1,1,2;2,18,1,1,4;3,18,1,1,3;4,18,1,1,2;2,19,1,1,1",
-            ["logo"] = "24;2,11,3,5,4;4,9,4,5,4;7,7,4,5,4;10,6,4,5,4;13,7,4,5,4;16,9,4,5,4;19,11,3,5,4;11,11,4,1,4;10,12,6,5,4;11,17,4,1,4;2,16,3,2,4;20,16,3,2,4;3,18,4,3,4;7,20,10,3,4;17,18,4,3,4;7,4,3,2,4;15,4,3,2,4",
-            ["search"] = "12;3,0,4,2,4;1,1,1,7,4;2,1,1,2,4;7,1,1,2,4;8,2,1,8,4;0,3,1,4,4;9,3,1,3,4;7,6,1,3,4;2,7,1,2,4;6,7,1,2,4;3,8,3,2,4;9,8,1,3,4;10,9,1,3,4;11,10,1,2,4",
+            ["logo"] = "27;6,6,3,2,4;18,6,3,2,4;10,8,7,3,4;8,11,11,3,4;6,14,15,3,4;5,17,17,3,4;4,20,19,3,4;3,23,21,3,4;6,15,4,2,1;7,17,5,2,1;8,19,6,2,1;17,15,4,2,1;18,17,5,2,1;19,19,4,2,1;7,24,13,2,4;10,26,7,1,4",            ["search"] = "12;3,0,4,2,4;1,1,1,7,4;2,1,1,2,4;7,1,1,2,4;8,2,1,8,4;0,3,1,4,4;9,3,1,3,4;7,6,1,3,4;2,7,1,2,4;6,7,1,2,4;3,8,3,2,4;9,8,1,3,4;10,9,1,3,4;11,10,1,2,4",
             ["palette"] = "12;5,0,2,7,4;4,1,1,5,4;3,2,1,3,4;7,2,2,7,4;2,3,1,1,4;9,3,1,6,4;1,4,1,3,4;10,4,1,3,4;2,5,1,6,4;11,5,1,2,4;3,6,1,4,4;4,7,1,3,4;6,7,1,1,4;10,7,1,1,1;5,8,1,3,4;1,9,1,3,4;6,9,1,2,4;8,9,1,1,4;0,10,1,2,4;7,10,1,1,1",
             ["settings"] = "12;5,0,2,4,4;2,1,1,10,4;9,1,1,10,4;1,2,1,1,4;3,2,1,8,4;4,2,1,2,4;7,2,2,2,4;10,2,1,1,4;8,4,1,6,4;0,5,2,2,4;10,5,2,2,4;4,8,4,2,4;1,9,1,1,4;10,9,1,1,4;5,10,2,2,4",
             ["hotkeys"] = "10;0,2,3,1,4;6,2,1,5,4;7,3,1,5,4;3,4,3,1,4;8,4,2,1,4;4,5,2,1,4;8,5,1,1,4;5,6,1,2,4;0,7,3,1,4;4,7,1,1,4;8,7,1,1,4",
@@ -2517,11 +2616,12 @@ end
 
         if menu["saved"] then
             menu["saved"] = false
-            writefile("sleepless/data.dat", http_service:JSONEncode({
+            writefile(menu["root_folder"].."/data.dat", http_service:JSONEncode({
                 ["notifications"] = do_notifications,
                 ["favorites"] = menu["favorites"],
                 ["theme"] = menu["theme"],
-                ["hide_on_load"] = menu["hide_on_load"]
+                ["hide_on_load"] = menu["hide_on_load"],
+                ["animations"] = menu["animations_enabled"] ~= false
             }))
         end
     end
@@ -3368,11 +3468,12 @@ end
                     active["favorited"] = true
                     active["parent"]:add_icon(active["drawings"]["text"]["Text"], star)
 
-                    writefile("sleepless/data.dat", http_service:JSONEncode({
+                    writefile(menu["root_folder"].."/data.dat", http_service:JSONEncode({
                         ["notifications"] = do_notifications,
                         ["favorites"] = menu["favorites"],
                         ["theme"] = menu["theme"],
-                        ["hide_on_load"] = menu["hide_on_load"]
+                        ["hide_on_load"] = menu["hide_on_load"],
+                ["animations"] = menu["animations_enabled"] ~= false
                     }))
                 end
 
@@ -3393,11 +3494,12 @@ end
                     active["parent"]:remove_icon(active["drawings"]["text"]["Text"], star)
                     menu["saved"] = true
 
-                    writefile("sleepless/data.dat", http_service:JSONEncode({
+                    writefile(menu["root_folder"].."/data.dat", http_service:JSONEncode({
                         ["notifications"] = do_notifications,
                         ["favorites"] = menu["favorites"],
                         ["theme"] = menu["theme"],
-                        ["hide_on_load"] = menu["hide_on_load"]
+                        ["hide_on_load"] = menu["hide_on_load"],
+                ["animations"] = menu["animations_enabled"] ~= false
                     }))
                 end
 
@@ -3933,6 +4035,18 @@ end
             return
         end
 
+
+        if menu["passthroughs"] then
+            local mouse_pos = get_mouse_position_cached()
+            local check = vector2_new(mouse_pos["X"], mouse_pos["Y"])
+
+            for _, region in menu["passthroughs"] do
+                if region["enabled"] ~= false and region["is_over"] and region["is_over"](check) then
+                    return
+                end
+            end
+        end
+
         if active_typing then
             delay(0, function()
                 if menu["touch_typing"] and not searching and not actives["panel"] then
@@ -4128,6 +4242,16 @@ end
         local mouse_position = get_mouse_position_cached()
         local mouse_position_x = mouse_position["X"]
         local mouse_position_y = mouse_position["Y"]
+
+        if menu["passthroughs"] then
+            local check = vector2_new(mouse_position_x, mouse_position_y)
+
+            for _, region in menu["passthroughs"] do
+                if region["enabled"] ~= false and region["is_over"] and region["is_over"](check) then
+                    return
+                end
+            end
+        end
 
         local is_up = input["Position"]["Z"] > 0
 
@@ -7041,6 +7165,57 @@ end
             drawings["shadow"]["Color"] = colors["shadow"]
         end
 
+        local function recolor_container(box)
+            if type(box) ~= "table" then return end
+
+            if box["border"] then box["border"]["Color"] = colors["border"] end
+            if box["inside"] then box["inside"]["Color"] = colors["section"] end
+            if box["line"] then box["line"]["Color"] = colors["accent"] end
+            if box["line_two"] then box["line_two"]["Color"] = colors["accent"] end
+            if box["label"] then box["label"]["Color"] = colors["accent"] end
+
+            local elements = box["elements"]
+            if type(elements) ~= "table" then return end
+
+            for _, element in elements do
+                local drawings = element["drawings"]
+                if not drawings then continue end
+
+                local toggle_flag = element["toggle_flag"]
+
+                if drawings["text"] then
+                    drawings["text"]["Color"] = (toggle_flag and flags[toggle_flag]) and colors["active_text"] or colors["inactive_text"]
+                end
+                if drawings["toggle_border"] then drawings["toggle_border"]["Color"] = colors["border"] end
+                if drawings["toggle_inside"] then drawings["toggle_inside"]["Color"] = colors["background"] end
+                if drawings["checkmark"] then drawings["checkmark"]["Color"] = colors["accent"] end
+                if drawings["slider_border"] then drawings["slider_border"]["Color"] = colors["border"] end
+                if drawings["slider_inside"] then drawings["slider_inside"]["Color"] = colors["background"] end
+                if drawings["slider_fill"] then drawings["slider_fill"]["Color"] = colors["accent"] end
+                if drawings["slider_text"] then drawings["slider_text"]["Color"] = colors["dark_text"] end
+                if drawings["slider_line"] then drawings["slider_line"]["Color"] = colors["dark_text"] end
+                if drawings["textbox_border"] then drawings["textbox_border"]["Color"] = colors["border"] end
+                if drawings["textbox_inside"] then drawings["textbox_inside"]["Color"] = colors["background"] end
+                if drawings["textbox_text"] then drawings["textbox_text"]["Color"] = colors["dark_text"] end
+                if drawings["dropdown_border"] then drawings["dropdown_border"]["Color"] = colors["border"] end
+                if drawings["dropdown_inside"] then drawings["dropdown_inside"]["Color"] = colors["background"] end
+                if drawings["dropdown_text"] then drawings["dropdown_text"]["Color"] = colors["dark_text"] end
+                if drawings["dropdown_arrow"] then drawings["dropdown_arrow"]["Color"] = colors["dark_text"] end
+                if drawings["keybind_border"] then drawings["keybind_border"]["Color"] = colors["border"] end
+                if drawings["keybind_inside"] then drawings["keybind_inside"]["Color"] = colors["background"] end
+                if drawings["keybind_text"] then drawings["keybind_text"]["Color"] = colors["dark_text"] end
+                if drawings["colorpicker_border"] then drawings["colorpicker_border"]["Color"] = colors["border"] end
+                if drawings["colorpicker_inside"] then drawings["colorpicker_inside"]["Color"] = colors["background"] end
+                if drawings["button_border"] then drawings["button_border"]["Color"] = colors["border"] end
+                if drawings["button_inside"] then drawings["button_inside"]["Color"] = colors["background"] end
+                if drawings["button_text"] then drawings["button_text"]["Color"] = colors["dark_text"] end
+                if drawings["button_icon"] then drawings["button_icon"]["Color"] = colors["dark_text"] end
+                if drawings["cog_icon"] then drawings["cog_icon"]["Color"] = colors["inactive_text"] end
+                if drawings["divider"] then drawings["divider"]["Color"] = colors["accent"] end
+                if drawings["info_text"] then drawings["info_text"]["Color"] = colors["inactive_text"] end
+            end
+        end
+
         for _, group in menu["ordered_groups"] do
             group["text"]["Color"] = colors["accent"]
             group["line"]["Color"] = colors["accent"]
@@ -7071,6 +7246,32 @@ end
                         end
                         if subtab["pill_icon"] then
                             subtab["pill_icon"]["Color"] = colors["image"]
+                        end
+                    end
+                end
+
+
+                local ordered_boxes = tab["OrderedGroupboxes"]
+
+                if type(ordered_boxes) == "table" then
+                    for side = 1, 2 do
+                        local list = ordered_boxes[side]
+                        if type(list) == "table" then
+                            for _, box in list do
+                                recolor_container(box)
+
+                                if box["IsTabbox"] and type(box["OrderedTabs"]) == "table" then
+                                    local active_box_tab = box["active_tab"]
+
+                                    for _, box_tab in box["OrderedTabs"] do
+                                        if box_tab["button_text"] then
+                                            box_tab["button_text"]["Color"] = box_tab == active_box_tab and colors["active_text"] or colors["inactive_text"]
+                                        end
+
+                                        recolor_container(box_tab)
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -7319,6 +7520,25 @@ do
             }, {
                 ["toggle"] = {["default"] = false, ["flag"] = "!hide_on_load"}
             })
+
+            menu_references["animations"] = settings_section:create_element({
+                ["name"] = "animations"
+            }, {
+                ["toggle"] = {["default"] = menu["animations_enabled"] ~= false, ["flag"] = "!animations"}
+            })
+
+            menu["animation_toggle"] = menu_references["animations"]
+
+            create_connection(menu_references["animations"]["on_toggle_change"], function(bool)
+                if syncing_animation_toggle then
+                    return
+                end
+                apply_animations_state(bool == true)
+                menu["saved"] = true
+                if type(save_menu_data) == "function" then
+                    save_menu_data(menu)
+                end
+            end)
 
             create_connection(menu_references["notifications"]["on_toggle_change"], function(bool)
                 do_notifications = bool == true
@@ -7761,9 +7981,65 @@ do
         return self:AddGroupbox(name, 2)
     end
 
+    local function reflow_tab_boxes(target)
+        if type(target) ~= "table" then return end
+        local boxes = target["OrderedGroupboxes"]
+        if type(boxes) ~= "table" then return end
+
+        local base_offset = target["section_offset_y"] or 0
+
+        for side = 1, 2 do
+            local list = boxes[side]
+            if type(list) == "table" then
+                local y = base_offset
+
+                for i = 1, #list do
+                    local box = list[i]
+                    if box ~= nil and box["visible"] ~= false and box["border"] then
+                        box["border"]["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, y)
+                        y += (box["total_y_size"] or 34) + 8
+                    end
+                end
+            end
+        end
+    end
+
+    local function register_tab_box(target, box, side)
+        target["OrderedGroupboxes"] = target["OrderedGroupboxes"] or {[1] = {}, [2] = {}}
+        target["OrderedGroupboxes"][side][#target["OrderedGroupboxes"][side] + 1] = box
+        reflow_tab_boxes(target)
+    end
+
+    local function unregister_tab_box(target, box)
+        local boxes = target["OrderedGroupboxes"]
+        if type(boxes) ~= "table" then return end
+
+        for side = 1, 2 do
+            local list = boxes[side]
+            if type(list) == "table" then
+                for i = #list, 1, -1 do
+                    if list[i] == box then
+                        remove(list, i)
+                        break
+                    end
+                end
+            end
+        end
+
+        reflow_tab_boxes(target)
+    end
+
+    local function normalize_box_side(side)
+        if type(side) == "string" then
+            side = side:lower() == "right" and 2 or 1
+        end
+        return side == 2 and 2 or 1
+    end
+
     function obsidian_tab:AddGroupbox(name, side)
         local target = self
         local parent_frame = target["frame"]
+        side = normalize_box_side(side)
         local base_offset = target["section_offset_y"] or 0
 
         local new_groupbox = setmetatable({
@@ -7860,6 +8136,7 @@ do
 
             self["border"]["Size"] = udim2_new(0.5, -5, 0, total_size + 10)
             self["total_y_size"] = total_size
+            reflow_tab_boxes(target)
         end
 
         new_groupbox["create_element"] = function(self, info, elements, fake)
@@ -7881,18 +8158,341 @@ do
 
         new_groupbox["destroy"] = function(self)
             for _, el in self["elements"] do
-                el:remove()
+                pcall(function() el:remove() end)
             end
             pcall(function()
                 section_border:Destroy()
             end)
+            unregister_tab_box(target, self)
         end
 
         target["groupbox"] = new_groupbox
         target.Groupboxes = target.Groupboxes or {}
         target.Groupboxes[name] = new_groupbox
 
+        register_tab_box(target, new_groupbox, side)
+
         return new_groupbox
+    end
+
+
+    function obsidian_tab:AddTabbox(name_or_info, side)
+        local info = name_or_info
+        if type(info) ~= "table" then
+            info = {["Name"] = name_or_info, ["Side"] = side}
+        end
+
+        side = normalize_box_side(info["Side"] or side)
+
+        local name = info["Name"] or info["Title"] or ""
+        local target = self
+        local parent_frame = target["frame"]
+        local base_offset = target["section_offset_y"] or 0
+
+        local tab_row_height = 16
+        local content_offset = 24 + tab_row_height
+
+        local new_tabbox = setmetatable({
+            ["Tab"] = target,
+            ["Name"] = name,
+            ["Side"] = side,
+            ["Tabs"] = {},
+            ["OrderedTabs"] = {},
+            ["elements"] = {},
+            ["total_y_size"] = 24,
+            ["visible"] = true,
+            ["IsTabbox"] = true
+        }, groupbox)
+
+        local section_border = drawing_proxy["new"]("Image", {
+            ["Parent"] = parent_frame,
+            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, base_offset),
+            ["Size"] = udim2_new(0.5, -5, 0, 34),
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 2,
+            ["Visible"] = true
+        })
+        local section_inside = drawing_proxy["new"]("Image", {
+            ["Parent"] = section_border,
+            ["Position"] = udim2_new(0, 1, 0, 0),
+            ["Size"] = udim2_new(1, -2, 1, -1),
+            ["Color"] = menu["colors"]["section"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 3,
+            ["Visible"] = true
+        })
+        local section_line = drawing_proxy["new"]("Square", {
+            ["Parent"] = section_inside,
+            ["Size"] = udim2_new(0, 9, 0, 1),
+            ["Position"] = udim2_new(0, 1, 0, 0),
+            ["Color"] = menu["colors"]["accent"],
+            ["Transparency"] = 0.5,
+            ["Filled"] = true,
+            ["ZIndex"] = 4,
+            ["Visible"] = true
+        })
+        local section_label = drawing_proxy["new"]("Text", {
+            ["Color"] = menu["colors"]["accent"],
+            ["Transparency"] = 0.5,
+            ["Text"] = name,
+            ["Parent"] = section_inside,
+            ["Position"] = udim2_new(0, 15, 0, -8),
+            ["Size"] = 12,
+            ["Font"] = 1,
+            ["ZIndex"] = 4,
+            ["Visible"] = true
+        })
+        local text_bounds = section_label["TextBounds"]["X"]+20
+        local section_line_two = drawing_proxy["new"]("Square", {
+            ["Parent"] = section_inside,
+            ["Position"] = udim2_new(0, text_bounds, 0, 0),
+            ["Size"] = udim2_new(1, -(text_bounds+1), 0, 1),
+            ["Color"] = menu["colors"]["accent"],
+            ["Filled"] = true,
+            ["Transparency"] = 0.5,
+            ["ZIndex"] = 4,
+            ["Visible"] = true
+        })
+        local tab_row = drawing_proxy["new"]("Square", {
+            ["Parent"] = section_inside,
+            ["Position"] = udim2_new(0, 10, 0, 22),
+            ["Size"] = udim2_new(1, -20, 0, tab_row_height),
+            ["Transparency"] = 0,
+            ["Filled"] = true,
+            ["Visible"] = true
+        })
+
+        new_tabbox["border"] = section_border
+        new_tabbox["inside"] = section_inside
+        new_tabbox["line"] = section_line
+        new_tabbox["label"] = section_label
+        new_tabbox["line_two"] = section_line_two
+        new_tabbox["holder"] = tab_row
+        new_tabbox["frame"] = section_border
+        new_tabbox["tab_row"] = tab_row
+        new_tabbox["tab_x"] = 0
+
+        new_tabbox["recalculate"] = function(self)
+            local active = self["active_tab"]
+            local content = (active and active["total_y_size"]) or 0
+            if content < 17 then content = 17 end
+
+            local total = content_offset + content + 10
+            self["total_y_size"] = total
+            self["border"]["Size"] = udim2_new(0.5, -5, 0, total)
+            reflow_tab_boxes(target)
+        end
+
+        new_tabbox["recalculate_size"] = new_tabbox["recalculate"]
+
+        new_tabbox["AddTab"] = function(self, tab_name, tab_icon)
+            tab_name = tostring(tab_name or "")
+            if self["Tabs"][tab_name] then
+                return self["Tabs"][tab_name]
+            end
+
+            local holder = drawing_proxy["new"]("Square", {
+                ["Parent"] = section_inside,
+                ["Position"] = udim2_new(0, 0, 0, content_offset),
+                ["Size"] = udim2_new(1, 0, 1, -content_offset),
+                ["Transparency"] = 0,
+                ["Filled"] = true,
+                ["Visible"] = false
+            })
+
+            local tab_x = self["tab_x"] or 0
+
+            local button_text = drawing_proxy["new"]("Text", {
+                ["Parent"] = tab_row,
+                ["Position"] = udim2_new(0, tab_x, 0, 0),
+                ["Text"] = tab_name:sub(1, 14),
+                ["Size"] = 11,
+                ["Font"] = 1,
+                ["Color"] = menu["colors"]["inactive_text"],
+                ["ZIndex"] = 6,
+                ["Visible"] = true
+            })
+
+            local button_click = drawing_proxy["new"]("Square", {
+                ["Parent"] = tab_row,
+                ["Position"] = udim2_new(0, tab_x - 2, 0, 0),
+                ["Size"] = udim2_new(0, button_text["TextBounds"]["X"] + 4, 0, tab_row_height),
+                ["Transparency"] = 0,
+                ["Filled"] = true,
+                ["Visible"] = true,
+                ["ZIndex"] = 5
+            })
+
+            if tab_icon then
+                local ok_icon, icon_data = pcall(function()
+                    return (icon_aliases[tab_icon:lower()] or "star")
+                end)
+
+                if not ok_icon then
+                    icon_data = "star"
+                end
+
+                drawing_proxy["new"]("Image", {
+                    ["Parent"] = tab_row,
+                    ["Position"] = udim2_new(0, tab_x, 0, 2),
+                    ["Size"] = udim2_new(0, 10, 0, 10),
+                    ["Color"] = menu["colors"]["image"],
+                    ["Data"] = icon_data,
+                    ["Transparency"] = 0.5,
+                    ["ZIndex"] = 6,
+                    ["Visible"] = true
+                })
+
+                button_text["Position"] = udim2_new(0, tab_x + 13, 0, 0)
+                button_click["Size"] = udim2_new(0, button_text["TextBounds"]["X"] + 17, 0, tab_row_height)
+                tab_x += 13
+            end
+
+            self["tab_x"] = tab_x + button_text["TextBounds"]["X"] + 10
+
+            local tab_obj = setmetatable({
+                ["Name"] = tab_name,
+                ["Icon"] = tab_icon,
+                ["Tabbox"] = self,
+                ["Tab"] = target,
+                ["Parent"] = self,
+                ["Side"] = side,
+                ["frame"] = holder,
+                ["inside"] = holder,
+                ["elements"] = {},
+                ["total_y_size"] = 2,
+                ["visible"] = true,
+                ["IsTabboxTab"] = true,
+                ["Groupboxes"] = {},
+                ["OrderedGroupboxes"] = {[1] = {}, [2] = {}},
+                ["SubTabs"] = {},
+                ["OrderedSubTabs"] = {},
+                ["sections"] = {},
+                ["button_text"] = button_text,
+                ["button_click"] = button_click
+            }, groupbox)
+
+            tab_obj["recalculate_size"] = function(self)
+                local total = 2
+                for _, el in self["elements"] do
+                    if el["visible"] then
+                        el["frame"]["Position"] = udim2_new(0, 10, 0, total)
+                        total += el["total_y_size"]
+                    end
+                end
+                self["total_y_size"] = total
+                self["Tabbox"]:recalculate()
+            end
+
+            create_click_connection(button_click, button_click, function()
+                self:SetActiveTab(tab_obj)
+            end)
+
+            create_hover_connection(button_click, button_click, function()
+                if self["active_tab"] ~= tab_obj then
+                    tween(button_text, {["Color"] = menu["colors"]["highlighted"]}, circular, out, 0.17)
+                end
+            end, function()
+                if self["active_tab"] ~= tab_obj then
+                    tween(button_text, {["Color"] = menu["colors"]["inactive_text"]}, circular, out, 0.17)
+                end
+            end)
+
+            self["Tabs"][tab_name] = tab_obj
+            self["OrderedTabs"][#self["OrderedTabs"] + 1] = tab_obj
+
+            if not self["active_tab"] then
+                self["active_tab"] = tab_obj
+                holder["Visible"] = true
+                button_text["Color"] = menu["colors"]["active_text"]
+            end
+
+            self:recalculate()
+            return tab_obj
+        end
+
+        new_tabbox["SetActiveTab"] = function(self, tab_or_name)
+            local tab_obj = type(tab_or_name) == "string" and self["Tabs"][tab_or_name] or tab_or_name
+
+            if not tab_obj or self["active_tab"] == tab_obj then
+                return self
+            end
+
+            local current = self["active_tab"]
+            if current then
+                current["frame"]["Visible"] = false
+                tween(current["button_text"], {["Color"] = menu["colors"]["inactive_text"]}, circular, out, 0.15)
+            end
+
+            tab_obj["frame"]["Visible"] = true
+            tween(tab_obj["button_text"], {["Color"] = menu["colors"]["active_text"]}, circular, out, 0.15)
+
+            self["active_tab"] = tab_obj
+            self:recalculate()
+            return self
+        end
+
+        new_tabbox["GetActiveTab"] = function(self)
+            return self["active_tab"]
+        end
+
+        new_tabbox["destroy"] = function(self)
+            for _, tab_obj in self["OrderedTabs"] do
+                for _, el in tab_obj["elements"] do
+                    pcall(function() el:remove() end)
+                end
+                pcall(function() tab_obj["frame"]:Destroy() end)
+                pcall(function() tab_obj["button_text"]:Destroy() end)
+                pcall(function() tab_obj["button_click"]:Destroy() end)
+            end
+            pcall(function() section_border:Destroy() end)
+            unregister_tab_box(target, self)
+        end
+
+        new_tabbox["create_element"] = function(self, info, elements, fake)
+            local active = self["active_tab"] or self["OrderedTabs"][1]
+            if active then
+                return active:create_element(info, elements, fake)
+            end
+        end
+
+        target.Tabboxes = target.Tabboxes or {}
+        target.Tabboxes[name] = new_tabbox
+
+        register_tab_box(target, new_tabbox, side)
+
+        return new_tabbox
+    end
+
+    function obsidian_tab:AddLeftTabbox(name)
+        return self:AddTabbox(name, 1)
+    end
+
+    function obsidian_tab:AddRightTabbox(name)
+        return self:AddTabbox(name, 2)
+    end
+
+    function groupbox:AddTabbox(name_or_info, side)
+        local host = self["IsTabboxTab"] and self or self["Tab"]
+
+        if host == nil then
+            return nil
+        end
+
+        return obsidian_tab["AddTabbox"](host, name_or_info, side)
+    end
+
+    groupbox["AddLeftTabbox"] = function(self, name)
+        return self:AddTabbox(name, 1)
+    end
+
+    groupbox["AddRightTabbox"] = function(self, name)
+        return self:AddTabbox(name, 2)
     end
 
     function groupbox:recalculate_size()
@@ -7947,6 +8547,16 @@ do
 
         el["SetVisible"] = function(self, visible)
             self:set_visible(visible)
+            return self
+        end
+
+        el["Hide"] = function(self)
+            self:set_visible(false)
+            return self
+        end
+
+        el["Show"] = function(self)
+            self:set_visible(true)
             return self
         end
 
@@ -8331,9 +8941,16 @@ do
 
     groupbox["AddTextbox"] = groupbox["AddInput"]
 
+
+    function groupbox:AddCheckbox(props)
+        return make_toggle(self, props)
+    end
+
     function groupbox:AddKeyPicker(props)
         return make_keypicker(self, props)
     end
+
+    groupbox["AddKeybind"] = groupbox["AddKeyPicker"]
 
     section["CreateToggle"] = make_toggle
     section["CreateSlider"] = make_slider
@@ -8580,6 +9197,367 @@ local function vp_make_instance(class_name, props)
         end
     end
     return inst
+end
+
+
+
+local function media_resolve_parent(holder)
+    local resolved = vp_resolve_gui_parent(holder)
+    if resolved then
+        return resolved
+    end
+    return menu["gui"]
+end
+
+local function media_register(section, api)
+    if type(section) == "table" and type(section["elements"]) == "table" then
+        section["elements"][#section["elements"] + 1] = api
+        section:recalculate_size()
+    end
+end
+
+local function media_unregister(section, api)
+    if type(section) ~= "table" or type(section["elements"]) ~= "table" then
+        return
+    end
+    for i = #section["elements"], 1, -1 do
+        if section["elements"][i] == api then
+            remove(section["elements"], i)
+            break
+        end
+    end
+    section:recalculate_size()
+end
+
+function groupbox:AddImage(props)
+    props = props or {}
+
+    local height = props["Height"] or 200
+    local image_url = props["Image"] or props["Url"] or ""
+    local transparency = props["Transparency"] or 0
+    local color = props["Color"] or color3_fromrgb(255, 255, 255)
+    local image_radius = props["Radius"] or radius
+
+    local holder = drawing_proxy["new"]("Square", {
+        ["Parent"] = self["inside"],
+        ["Position"] = udim2_new(0, 10, 0, (type(self["total_y_size"]) == "number" and self["total_y_size"]) or 10),
+        ["Size"] = udim2_new(1, -20, 0, height),
+        ["Transparency"] = 0,
+        ["Filled"] = true,
+        ["Visible"] = true
+    })
+
+    local img_parent = media_resolve_parent(holder)
+
+    local image_label = vp_make_instance("ImageLabel", {
+        ["Parent"] = img_parent,
+        ["Position"] = udim2_new(0, 0, 0, 0),
+        ["Size"] = udim2_new(1, 0, 1, 0),
+        ["BackgroundTransparency"] = 1,
+        ["Image"] = image_url,
+        ["ImageColor3"] = color,
+        ["ImageTransparency"] = transparency,
+        ["ScaleType"] = props["ScaleType"] or Enum["ScaleType"]["Fit"],
+        ["ZIndex"] = 6
+    })
+
+    if image_radius > 0 then
+        vp_make_instance("UICorner", {
+            ["CornerRadius"] = UDim["new"](0, image_radius),
+            ["Parent"] = image_label
+        })
+    end
+
+    local api = {
+        ["Type"] = "Image",
+        ["Image"] = image_url,
+        ["Height"] = height,
+        ["frame"] = holder,
+        ["total_y_size"] = height + 10,
+        ["visible"] = true,
+        ["section"] = self,
+        ["Instance"] = image_label
+    }
+
+    function api:SetHeight(new_height)
+        if type(new_height) == "number" and new_height > 0 then
+            height = new_height
+            api["Height"] = height
+            api["total_y_size"] = height + 10
+            holder["Size"] = udim2_new(1, -20, 0, height)
+            if type(self["section"]) == "table" and self["section"]["recalculate_size"] then
+                self["section"]:recalculate_size()
+            end
+        end
+        return self
+    end
+
+    function api:SetImage(new_image)
+        if type(new_image) == "string" then
+            image_label["Image"] = new_image
+            api["Image"] = new_image
+        end
+        return self
+    end
+
+    function api:SetColor(new_color)
+        if typeof(new_color) == "Color3" then
+            image_label["ImageColor3"] = new_color
+        end
+        return self
+    end
+
+    function api:SetTransparency(new_transparency)
+        if type(new_transparency) == "number" then
+            image_label["ImageTransparency"] = new_transparency
+        end
+        return self
+    end
+
+    function api:SetVisible(visible)
+        api["visible"] = visible == true
+        holder["Visible"] = api["visible"]
+        image_label["Visible"] = api["visible"]
+        if type(self["section"]) == "table" and self["section"]["recalculate_size"] then
+            self["section"]:recalculate_size()
+        end
+        return self
+    end
+
+    function api:Destroy()
+        media_unregister(self["section"], self)
+        pcall(function() image_label:Destroy() end)
+        pcall(function() holder:Destroy() end)
+    end
+
+    media_register(self, api)
+
+    return api
+end
+
+function groupbox:AddVideo(props)
+    props = props or {}
+
+    local height = props["Height"] or 200
+    local video_url = props["Video"] or props["Url"] or ""
+    local looped = props["Looped"] == true
+    local playing = props["Playing"] ~= false
+    local volume = props["Volume"] or 1
+
+    local holder = drawing_proxy["new"]("Square", {
+        ["Parent"] = self["inside"],
+        ["Position"] = udim2_new(0, 10, 0, (type(self["total_y_size"]) == "number" and self["total_y_size"]) or 10),
+        ["Size"] = udim2_new(1, -20, 0, height),
+        ["Transparency"] = 0,
+        ["Filled"] = true,
+        ["Visible"] = true
+    })
+
+    local video_parent = media_resolve_parent(holder)
+
+    local video_frame = vp_make_instance("VideoFrame", {
+        ["Parent"] = video_parent,
+        ["Position"] = udim2_new(0, 0, 0, 0),
+        ["Size"] = udim2_new(1, 0, 1, 0),
+        ["BackgroundTransparency"] = 1,
+        ["Video"] = video_url,
+        ["Looped"] = looped,
+        ["Volume"] = volume,
+        ["ZIndex"] = 6
+    })
+
+    pcall(function() video_frame["Playing"] = playing end)
+
+    local api = {
+        ["Type"] = "Video",
+        ["Video"] = video_url,
+        ["Height"] = height,
+        ["Looped"] = looped,
+        ["Playing"] = playing,
+        ["Volume"] = volume,
+        ["frame"] = holder,
+        ["total_y_size"] = height + 10,
+        ["visible"] = true,
+        ["section"] = self,
+        ["Instance"] = video_frame
+    }
+
+    function api:SetHeight(new_height)
+        if type(new_height) == "number" and new_height > 0 then
+            height = new_height
+            api["Height"] = height
+            api["total_y_size"] = height + 10
+            holder["Size"] = udim2_new(1, -20, 0, height)
+            if type(self["section"]) == "table" and self["section"]["recalculate_size"] then
+                self["section"]:recalculate_size()
+            end
+        end
+        return self
+    end
+
+    function api:SetVideo(new_video)
+        if type(new_video) == "string" then
+            pcall(function() video_frame["Video"] = new_video end)
+            api["Video"] = new_video
+        end
+        return self
+    end
+
+    function api:SetLooped(new_looped)
+        pcall(function() video_frame["Looped"] = new_looped == true end)
+        api["Looped"] = new_looped == true
+        return self
+    end
+
+    function api:SetVolume(new_volume)
+        if type(new_volume) == "number" then
+            pcall(function() video_frame["Volume"] = new_volume end)
+            api["Volume"] = new_volume
+        end
+        return self
+    end
+
+    function api:SetPlaying(new_playing)
+        pcall(function() video_frame["Playing"] = new_playing == true end)
+        api["Playing"] = new_playing == true
+        return self
+    end
+
+    function api:Play()
+        return self:SetPlaying(true)
+    end
+
+    function api:Pause()
+        return self:SetPlaying(false)
+    end
+
+    function api:SetVisible(visible)
+        api["visible"] = visible == true
+        holder["Visible"] = api["visible"]
+        video_frame["Visible"] = api["visible"]
+        if type(self["section"]) == "table" and self["section"]["recalculate_size"] then
+            self["section"]:recalculate_size()
+        end
+        return self
+    end
+
+    function api:Destroy()
+        media_unregister(self["section"], self)
+        pcall(function() video_frame:Destroy() end)
+        pcall(function() holder:Destroy() end)
+    end
+
+    media_register(self, api)
+
+    return api
+end
+
+function groupbox:AddUIPassthrough(props)
+    props = props or {}
+
+    local height = props["Height"] or 24
+    local instance = props["Instance"] or props["Gui"]
+
+    if typeof(instance) ~= "Instance" then
+        return nil, "Instance must be a GuiObject"
+    end
+
+    local holder = drawing_proxy["new"]("Square", {
+        ["Parent"] = self["inside"],
+        ["Position"] = udim2_new(0, 10, 0, (type(self["total_y_size"]) == "number" and self["total_y_size"]) or 10),
+        ["Size"] = udim2_new(1, -20, 0, height),
+        ["Transparency"] = 0,
+        ["Filled"] = true,
+        ["Visible"] = true
+    })
+
+    local passthrough_parent = media_resolve_parent(holder)
+
+    local old_parent = instance["Parent"]
+    instance["Parent"] = passthrough_parent
+    pcall(function()
+        instance["Position"] = udim2_new(0, 0, 0, 0)
+        instance["Size"] = udim2_new(1, 0, 1, 0)
+        instance["ZIndex"] = 6
+    end)
+
+    local function is_over(pos)
+        local p, s = holder["real_position"], holder["real_size"]
+        if p and s then
+            return pos["X"] >= p["X"] and pos["X"] <= p["X"] + s["X"] and pos["Y"] >= p["Y"] and pos["Y"] <= p["Y"] + s["Y"]
+        end
+        return false
+    end
+
+    local api = {
+        ["Type"] = "UIPassthrough",
+        ["Instance"] = instance,
+        ["Height"] = height,
+        ["frame"] = holder,
+        ["total_y_size"] = height + 10,
+        ["visible"] = true,
+        ["section"] = self,
+        ["IsPassthrough"] = true,
+        ["is_over"] = is_over
+    }
+
+    if menu["passthroughs"] then
+        menu["passthroughs"][api] = {["api"] = api, ["is_over"] = is_over}
+    end
+
+    function api:SetHeight(new_height)
+        if type(new_height) == "number" and new_height > 0 then
+            height = new_height
+            api["Height"] = height
+            api["total_y_size"] = height + 10
+            holder["Size"] = udim2_new(1, -20, 0, height)
+            if type(self["section"]) == "table" and self["section"]["recalculate_size"] then
+                self["section"]:recalculate_size()
+            end
+        end
+        return self
+    end
+
+    function api:SetInstance(new_instance)
+        if typeof(new_instance) == "Instance" then
+            pcall(function() instance["Parent"] = old_parent end)
+            instance = new_instance
+            api["Instance"] = instance
+            instance["Parent"] = passthrough_parent
+            pcall(function()
+                instance["Position"] = udim2_new(0, 0, 0, 0)
+                instance["Size"] = udim2_new(1, 0, 1, 0)
+                instance["ZIndex"] = 6
+            end)
+        end
+        return self
+    end
+
+    function api:SetVisible(visible)
+        api["visible"] = visible == true
+        holder["Visible"] = api["visible"]
+        if menu["passthroughs"] and menu["passthroughs"][api] then
+            menu["passthroughs"][api]["enabled"] = api["visible"]
+        end
+        pcall(function() instance["Visible"] = api["visible"] end)
+        if type(self["section"]) == "table" and self["section"]["recalculate_size"] then
+            self["section"]:recalculate_size()
+        end
+        return self
+    end
+
+    function api:Destroy()
+        if menu["passthroughs"] then
+            menu["passthroughs"][api] = nil
+        end
+        media_unregister(self["section"], self)
+        pcall(function() instance["Parent"] = old_parent end)
+        pcall(function() holder:Destroy() end)
+    end
+
+    media_register(self, api)
+
+    return api
 end
 
 local function vp_attach_viewport(target_table)
@@ -9402,6 +10380,38 @@ end
         return tab:create_section(name, side, size, y_position)
     end
 
+    function window:SelectTab(name)
+        local target = type(name) == "table" and name or self.Tabs[name]
+
+        if target == nil and self.OrderedTabs then
+            for i = 1, #self.OrderedTabs do
+                if self.OrderedTabs[i] == name then
+                    target = name
+                    break
+                end
+            end
+        end
+
+        if target ~= nil and actives["tab"] ~= target then
+            set_active_tab(target)
+        end
+
+        return self
+    end
+
+    function window:SetAnimations(enabled)
+        set_animations_state(enabled == true)
+        return self
+    end
+
+    function window:GetAnimations()
+        return menu["animations_enabled"] ~= false
+    end
+
+    function window:GetConfigLocation()
+        return menu["root_folder"]
+    end
+
     function window:Toggle()
         pop_menu()
         return self
@@ -9632,8 +10642,8 @@ _G["_SLEEPLESS"] = function()
 end
 
 local s, data = pcall(function()
-    if type(isfile) == "function" and isfile("sleepless/data.dat") then
-        return http_service:JSONDecode(readfile("sleepless/data.dat"))
+    if type(isfile) == "function" and isfile(menu["root_folder"].."/data.dat") then
+        return http_service:JSONDecode(readfile(menu["root_folder"].."/data.dat"))
     end
     return {}
 end)
@@ -9645,12 +10655,20 @@ menu["hide_on_load"] = hide_on_load
 menu["theme"] = data["theme"] or ""
 menu["favorites"] = data["favorites"] or {}
 
+if data["animations"] ~= nil and type(config["Animations"]) ~= "boolean" then
+    set_animations_state(data["animations"] == true)
+end
+
 if menu_references["notifications"] then
     menu_references["notifications"]:set_toggle(data["notifications"] ~= false)
 end
 
 if menu_references["hide_on_load"] then
     menu_references["hide_on_load"]:set_toggle(hide_on_load)
+end
+
+if menu_references["animations"] then
+    menu_references["animations"]:set_toggle(menu["animations_enabled"] ~= false)
 end
 
 if menu["theme"] ~= "" then
@@ -9672,11 +10690,12 @@ if hide_on_load then
     if type(save_menu_data) == "function" then
         save_menu_data(menu)
     elseif type(writefile) == "function" and http_service then
-        pcall(writefile, "sleepless/data.dat", http_service:JSONEncode({
+        pcall(writefile, menu["root_folder"].."/data.dat", http_service:JSONEncode({
             ["notifications"] = do_notifications,
             ["favorites"] = menu["favorites"],
             ["theme"] = menu["theme"],
-            ["hide_on_load"] = false
+            ["hide_on_load"] = false,
+            ["animations"] = menu["animations_enabled"] ~= false
         }))
     end
 end
@@ -9792,6 +10811,21 @@ local function safe_clean_name(name)
     return (clean:match("^%s*(.-)%s*$") or "")
 end
 
+local function library_root_folder(library)
+
+    local win = library.CurrentWindow
+
+    if type(win) == "table" and type(win["Menu"]) == "table" and type(win["Menu"]["root_folder"]) == "string" then
+        return win["Menu"]["root_folder"]
+    end
+
+    if type(library.RootFolder) == "string" and library.RootFolder ~= "" then
+        return library.RootFolder
+    end
+
+    return "sleepless"
+end
+
 local function safe_config_dirs(library)
     if type(ensure_config_dirs) == "function" then
         local ok, root, config_dir, autoload_file = pcall(ensure_config_dirs, library)
@@ -9800,9 +10834,23 @@ local function safe_config_dirs(library)
         end
     end
 
-    local root = library.RootFolder or "sleepless"
-    local config_dir = library.ConfigsFolder or (root .. "/Configs")
-    local autoload_file = library.AutoLoadFile or (root .. "/autoload.txt")
+    local root = library_root_folder(library)
+
+    if library.ConfigsFolder == nil or library.ConfigsFolder == "sleepless/Configs" then
+        library.ConfigsFolder = root .. "/Configs"
+    end
+    if library.AutoLoadFile == nil or library.AutoLoadFile == "sleepless/Configs/autoload.txt" or library.AutoLoadFile == "sleepless/autoload.txt" then
+        library.AutoLoadFile = library.ConfigsFolder .. "/autoload.txt"
+    end
+    if library.ThemesFolder == nil or library.ThemesFolder == "sleepless/Theme" then
+        library.ThemesFolder = root .. "/Theme"
+    end
+    if library.AutoLoadThemeFile == nil or library.AutoLoadThemeFile == "sleepless/Theme/autoload_theme.txt" or library.AutoLoadThemeFile == "sleepless/autoload_theme.txt" then
+        library.AutoLoadThemeFile = library.ThemesFolder .. "/autoload_theme.txt"
+    end
+
+    local config_dir = library.ConfigsFolder
+    local autoload_file = library.AutoLoadFile
 
     if type(makefolder) == "function" then
         if type(isfolder) ~= "function" or not isfolder(root) then pcall(makefolder, root) end
@@ -9931,6 +10979,41 @@ function Library:UpdateColorsUsingRegistry()
             pcall(win.apply_scheme, win)
         end
     end
+end
+
+function Library:SetAnimations(enabled)
+    self.Animations = enabled == true
+
+    for i = 1, #(self.Windows or {}) do
+        local win = self.Windows[i]
+        if win and type(win.SetAnimations) == "function" then
+            pcall(win.SetAnimations, win, self.Animations)
+        end
+    end
+
+    return self.Animations
+end
+
+function Library:GetAnimations()
+    local win = self.CurrentWindow
+    if win and type(win.GetAnimations) == "function" then
+        local ok, result = pcall(win.GetAnimations, win)
+        if ok then
+            return result
+        end
+    end
+    return self.Animations ~= false
+end
+
+function Library:GetConfigLocation()
+    local win = self.CurrentWindow
+    if win and type(win.GetConfigLocation) == "function" then
+        local ok, result = pcall(win.GetConfigLocation, win)
+        if ok and type(result) == "string" then
+            return result
+        end
+    end
+    return library_root_folder(self)
 end
 
 function Library:ToggleKeybind()
