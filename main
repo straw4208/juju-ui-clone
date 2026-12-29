@@ -4655,6 +4655,22 @@ end
             end
         end)
         actives["tab"] = tab
+
+        -- Expand only the selected parent tab when hide-until-chosen is enabled.
+        if _G.hideuntilchosen == true then
+            local parent_tab = tab["ParentTab"]
+            local root_tab = parent_tab or tab
+
+            for _, group in menu["ordered_groups"] do
+                if group["is_subtab_group"] then
+                    local should_expand = group["parent_tab"] == root_tab
+                    group["is_visible"] = should_expand
+                    group["current_height"] = should_expand and 15 or 0
+                end
+            end
+
+            menu.update_layout()
+        end
     end
 
     local group_header_height = 30
@@ -4701,17 +4717,27 @@ end
                     local tab_text = tab["text"]
                     local tab_text_frame = tab["text_frame"]
                     local new_tab_y = base_tab_y + (tab_index-1)*tab_vertical_step
-                    local new_tab_position = udim2_new(0, 15, 0, new_tab_y)
+                    local tab_x = group["is_subtab_group"] and 25 or 15
+                    local new_tab_position = udim2_new(0, tab_x, 0, new_tab_y)
 
                     tab["position"] = new_tab_position
                     if tab_text then
-                        tab_text["Position"] = actives["tab"] == tab and udim2_new(0, 20, 0, new_tab_y) or new_tab_position
+                        local target_position = actives["tab"] == tab and udim2_new(0, tab_x + 5, 0, new_tab_y) or new_tab_position
+                        if group["is_subtab_group"] and _G.hideuntilchosen == true then
+                            tween(tab_text, {["tween_position"] = target_position}, circular, out, menu["tab_transition"] or 0.2)
+                        else
+                            tab_text["Position"] = target_position
+                        end
                     end
                     if tab["icon_drawing"] then
                         tab["icon_drawing"]["Position"] = new_tab_position
                     end
                     if tab_text_frame then
-                        tab_text_frame["Position"] = new_tab_position
+                        if group["is_subtab_group"] and _G.hideuntilchosen == true then
+                            tween(tab_text_frame, {["tween_position"] = new_tab_position}, circular, out, menu["tab_transition"] or 0.2)
+                        else
+                            tab_text_frame["Position"] = new_tab_position
+                        end
                         if tab_text then
                             tab_text_frame["Size"] = udim2_new(0, 70, 0, tab_text["TextBounds"]["Y"])
                         end
@@ -7666,6 +7692,22 @@ do
         local sub = window:AddTab(name, icon, subTabs)
         sub.Parent = self
         self.SubTabs[name] = sub
+
+        if _G.hideuntilchosen == true then
+            -- Keep the sub-tab as its own layout group so it can expand below
+            -- its parent without changing the normal tab implementation.
+            local sub_group = sub["group"]
+            sub["ParentTab"] = self
+            sub_group["is_subtab_group"] = true
+            sub_group["parent_tab"] = self
+
+            local active_tab = actives["tab"]
+            local parent_is_active = active_tab == self or (active_tab and active_tab["ParentTab"] == self)
+            sub_group["is_visible"] = parent_is_active
+            sub_group["current_height"] = parent_is_active and 15 or 0
+            menu.update_layout()
+        end
+
         return sub
     end
 
@@ -9053,7 +9095,7 @@ function window:AddTab(name, icon, subTabs)
     local created = menu.create_group("")
     created["text"]["Visible"] = false
     created["line"]["Visible"] = false
-    created["current_height"] = 0
+    created["current_height"] = _G.hideuntilchosen == true and 15 or 0
 
     local tab = created:create_tab(name)
 
@@ -9089,6 +9131,10 @@ function window:AddTab(name, icon, subTabs)
 
     window.Tabs[name] = tab
     window.OrderedTabs[#window.OrderedTabs + 1] = tab
+
+    if _G.hideuntilchosen == true then
+        menu.update_layout()
+    end
 
     if subTabs then
         for sub_name, sub_icon in subTabs do
