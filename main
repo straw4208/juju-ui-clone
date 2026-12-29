@@ -1,5 +1,3 @@
---ui
-
 local Library = {}
 Library.Flags = {}
 Library.Elements = {}
@@ -7,6 +5,8 @@ Library.Windows = {}
 Library.CurrentWindow = nil
 Library.ConfigsFolder = "sleepless/Configs"
 Library.AutoLoadFile = "sleepless/autoload.txt"
+Library.ThemesFolder = "sleepless/Theme"
+Library.AutoLoadThemeFile = "sleepless/autoload_theme.txt"
 
 local flags = Library.Flags
 
@@ -361,6 +361,7 @@ function Library:CreateWindow(config)
         Menu = menu,
         Groups = menu["groups"],
         ConfigLists = {},
+        ThemeLists = {},
         Title = config["Title"],
         Footer = config["Footer"]
     }
@@ -369,8 +370,12 @@ function Library:CreateWindow(config)
 
     do
         local files = {
-            ["themes"] = {
-                ["default.th"] = [[{"!sleepless_color":[154,213,222],"!logo_color":[154,213,222],"!error_color":[39,60,96],"!build_color":[154,213,222],"!image_color":[89,89,89],"!border_color":[24,25,24],"!alert_color":[30,51,61],"!cursor_color":[154,213,222],"!accent_color":[154,213,222],"!shadow_color":[154,213,222],"!success_color":[154,213,222],"!dark_text_color":[70,85,87],"!section_color":[6,6,6],"!active_text_color":[197,197,197],"!inactive_text_color":[75,72,72],"!keybind_text_color":[197,197,197],"!background_color":[0,0,0],"!active_border_color":[51,65,70]}]],
+            ["Theme"] = {
+                ["default.th"] = [[{"!sleepless_color":[154,213,222],"!logo_color":[154,213,222],"!error_color":[39,60,96],"!build_color":[154,213,222],"!image_color":[89,89,89],"!border_color":[24,25,24],"!alert_color":[30,51,61],"!cursor_color":[154,213,222],"!accent_color":[154,213,222],"!shadow_color":[154,213,222],"!success_color":[154,213,222],"!dark_text_color":[70,85,87],"!section_color":[6,6,6],"!active_text_color":[197,197,197],"!inactive_text_color":[75,72,72],"!keybind_text_color":[197,197,197],"!background_color":[0,0,0],"!active_border_color":[51,65,70],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["midnight.th"] = [[{"!sleepless_color":[210,225,255],"!logo_color":[130,170,255],"!error_color":[90,60,140],"!build_color":[130,170,255],"!image_color":[90,100,140],"!border_color":[20,24,40],"!alert_color":[40,50,90],"!cursor_color":[130,170,255],"!accent_color":[130,170,255],"!shadow_color":[90,130,220],"!success_color":[120,220,180],"!dark_text_color":[90,110,150],"!section_color":[8,12,24],"!active_text_color":[210,220,255],"!inactive_text_color":[80,90,120],"!keybind_text_color":[190,200,240],"!background_color":[4,6,14],"!active_border_color":[40,60,110],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["blood.th"] = [[{"!sleepless_color":[255,210,210],"!logo_color":[255,70,70],"!error_color":[140,20,20],"!build_color":[255,120,120],"!image_color":[140,80,80],"!border_color":[30,14,14],"!alert_color":[80,20,20],"!cursor_color":[255,70,70],"!accent_color":[255,70,70],"!shadow_color":[220,60,60],"!success_color":[255,150,120],"!dark_text_color":[150,90,90],"!section_color":[18,6,6],"!active_text_color":[255,220,220],"!inactive_text_color":[130,80,80],"!keybind_text_color":[255,200,200],"!background_color":[10,2,2],"!active_border_color":[110,30,30],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["mint.th"] = [[{"!sleepless_color":[200,255,230],"!logo_color":[120,240,180],"!error_color":[40,120,90],"!build_color":[150,255,200],"!image_color":[90,150,120],"!border_color":[18,30,24],"!alert_color":[30,80,60],"!cursor_color":[120,240,180],"!accent_color":[120,240,180],"!shadow_color":[90,220,160],"!success_color":[120,255,180],"!dark_text_color":[90,150,120],"!section_color":[6,18,12],"!active_text_color":[220,255,235],"!inactive_text_color":[90,140,110],"!keybind_text_color":[190,255,220],"!background_color":[3,10,7],"!active_border_color":[40,110,80],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["void.th"] = [[{"!sleepless_color":[255,255,255],"!logo_color":[200,200,200],"!error_color":[60,60,60],"!build_color":[160,160,160],"!image_color":[110,110,110],"!border_color":[26,26,26],"!alert_color":[40,40,40],"!cursor_color":[200,200,200],"!accent_color":[200,200,200],"!shadow_color":[140,140,140],"!success_color":[200,200,200],"!dark_text_color":[120,120,120],"!section_color":[10,10,10],"!active_text_color":[240,240,240],"!inactive_text_color":[100,100,100],"!keybind_text_color":[220,220,220],"!background_color":[0,0,0],"!active_border_color":[70,70,70],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
             },
             ["data.dat"] = [[{"notifications":true,"theme":"","favorites":[]}]]
         }
@@ -381,6 +386,10 @@ function Library:CreateWindow(config)
 
         if not isfolder("sleepless/Configs") then
             makefolder("sleepless/Configs")
+        end
+
+        if not isfolder("sleepless/Theme") then
+            makefolder("sleepless/Theme")
         end
 
         local recursive_check
@@ -436,7 +445,7 @@ function Library:CreateWindow(config)
             ["lines"] = "8;0,0,8,2,4;0,3,8,2,4;0,6,8,2,4",
             ["cog"] = "10;4,0,2,3,4;1,1,2,2,4;7,1,1,8,4;8,1,1,2,4;3,2,1,2,4;6,2,1,2,4;2,3,1,6,4;0,4,2,2,4;8,4,2,2,4;3,6,1,2,4;6,6,1,2,4;1,7,1,2,4;4,7,2,3,4;8,7,1,2,4",
             ["cursor"] = "24;2,0,2,1,1;1,1,1,18,2;2,1,2,17,4;4,1,1,1,2;4,2,1,16,4;5,2,1,1,3;5,3,1,14,4;6,3,1,1,3;6,4,1,11,4;7,4,1,1,3;7,5,1,10,4;8,5,1,1,3;8,6,1,9,4;9,6,1,1,3;9,7,1,8,4;10,7,1,1,3;10,8,1,7,4;11,8,1,1,3;11,9,1,6,4;12,9,1,1,3;12,10,1,5,4;13,10,1,1,3;13,11,1,4,4;14,11,1,1,1;14,12,1,2,4;15,12,1,1,1;15,13,1,1,2;14,14,1,1,2;6,15,1,1,2;5,17,1,1,2;2,18,1,1,4;3,18,1,1,3;4,18,1,1,2;2,19,1,1,1",
-            ["logo"] = "35;6,10,23,1,4;5,11,25,1,4;4,12,27,1,4;3,13,29,1,4;2,14,31,1,4;1,15,33,1,4;1,16,33,1,4;2,17,31,1,4;3,18,29,1,4;4,19,27,1,4;5,20,25,1,4;6,21,23,1,4;8,9,4,1,4;10,8,4,1,4;12,7,4,1,4;17,7,2,1,4;19,8,4,1,4;21,9,4,1,4;9,22,3,1,4;11,23,3,1,4;13,24,3,1,4;16,25,3,1,4;19,24,3,1,4;21,23,3,1,4;23,22,3,1,4;14,11,3,5,4;15,10,2,7,4;18,10,2,7,4;19,11,3,5,4;15,12,5,3,4;16,13,3,1,1;13,15,1,1,4;21,15,1,1,4;11,9,2,1,2;22,9,2,1,2;10,20,2,1,2;23,20,2,1,2"
+            ["logo"] = "24;1,6,5,3,4;6,4,7,3,4;13,5,5,3,4;18,6,4,2,4;10,7,4,3,4;2,9,2,1,4;4,10,4,1,4;8,11,8,1,4;16,10,4,1,4;20,8,2,2,4;5,2,3,1,4;12,2,5,1,4",
             ["search"] = "12;3,0,4,2,4;1,1,1,7,4;2,1,1,2,4;7,1,1,2,4;8,2,1,8,4;0,3,1,4,4;9,3,1,3,4;7,6,1,3,4;2,7,1,2,4;6,7,1,2,4;3,8,3,2,4;9,8,1,3,4;10,9,1,3,4;11,10,1,2,4",
             ["palette"] = "12;5,0,2,7,4;4,1,1,5,4;3,2,1,3,4;7,2,2,7,4;2,3,1,1,4;9,3,1,6,4;1,4,1,3,4;10,4,1,3,4;2,5,1,6,4;11,5,1,2,4;3,6,1,4,4;4,7,1,3,4;6,7,1,1,4;10,7,1,1,1;5,8,1,3,4;1,9,1,3,4;6,9,1,2,4;8,9,1,1,4;0,10,1,2,4;7,10,1,1,1",
             ["settings"] = "12;5,0,2,4,4;2,1,1,10,4;9,1,1,10,4;1,2,1,1,4;3,2,1,8,4;4,2,1,2,4;7,2,2,2,4;10,2,1,1,4;8,4,1,6,4;0,5,2,2,4;10,5,2,2,4;4,8,4,2,4;1,9,1,1,4;10,9,1,1,4;5,10,2,2,4",
@@ -1084,7 +1093,7 @@ function Library:CreateWindow(config)
         ["Data"] = "logo",
         ["Position"] = udim2_new(0, 15, 0, 15),
         ["Parent"] = ui.inside,
-        ["Size"] = udim2_new(0, 35, 0, 35),
+        ["Size"] = udim2_new(0, 44, 0, 24),
         ["Visible"] = true,
         ["Transparency"] = 1
     })
@@ -1093,7 +1102,7 @@ function Library:CreateWindow(config)
         ["Color"] = color3_fromrgb(255, 255, 255),
         ["Text"] = config["Title"] or "Sleepless",
         ["Parent"] = ui.logo,
-        ["Position"] = udim2_new(1, 5, 0, 3),
+        ["Position"] = udim2_new(1, 6, 0, 2),
         ["Size"] = 14,
         ["Visible"] = true,
         ["Transparency"] = 1
@@ -1103,13 +1112,13 @@ function Library:CreateWindow(config)
         ["Color"] = menu["colors"]["accent"],
         ["Text"] = config["Footer"] or "",
         ["Parent"] = ui.logo,
-        ["Position"] = udim2_new(1, 5, 0, 19),
+        ["Position"] = udim2_new(1, 6, 0, 18),
         ["Size"] = 14,
         ["Visible"] = true,
         ["Transparency"] = 1
     })
 
-    menu["sidebar"] = math_max(145, 65 + floor(ui.sleepless_text["TextBounds"]["X"]))
+    menu["sidebar"] = math_max(145, 71 + floor(ui.sleepless_text["TextBounds"]["X"]))
     menu["width"] = 475 + menu["sidebar"]
     menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - menu["width"]/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
     ui.frame["Position"] = menu_position
@@ -1259,9 +1268,9 @@ function Library:CreateWindow(config)
     ui.drag_logo = drawing_proxy["new"]("Image", {
         ["Color"] = menu["colors"]["accent"],
         ["Data"] = "logo",
-        ["Position"] = udim2_new(0.5, -20, 0.5, -20),
+        ["Position"] = udim2_new(0.5, -22, 0.5, -12),
         ["Parent"] = ui.drag_inside,
-        ["Size"] = udim2_new(0, 40, 0, 40),
+        ["Size"] = udim2_new(0, 44, 0, 24),
         ["Visible"] = true,
         ["ZIndex"] = 1002,
         ["Transparency"] = 1
@@ -1561,39 +1570,57 @@ function Library:CreateWindow(config)
     end
 
     function menu:load_theme(theme)
-        if theme then
-            local path = "sleepless/themes/"..theme..".th"
-            if isfile(path) then
-                local s, data = pcall(function()
-                    return http_service:JSONDecode(readfile(path))
-                end)
+        if not theme or theme == "" then
+            menu["new_notification"]("no theme selected", 3)
+            return false
+        end
 
-                if s and data then
-                    local elements = theme_section["elements"]
-                    for i = 1, #elements do
-                        local element = elements[i]
-                        local flag = element["color_flag"]
-                        if flag then
-                            local color = data[flag]
+        local path = Library.ThemesFolder .. "/" .. theme .. ".th"
 
-                            if color then
-                                element:set_colorpicker(color3_fromrgb(color[1], color[2], color[3]))
-                            end
-                        end
-                    end
+        if not isfile(path) then
+            menu["new_notification"]("theme "..theme.." not found", 3)
+            return false
+        end
 
-                    menu["new_notification"]("loaded theme "..theme, 1)
-                    menu["did_action"] = true
-                    menu["theme"] = theme
-                    menu["saved"] = true
-                else
-                    menu["new_notification"]("failed to load theme "..theme, 3)
-                end
-            else
-                menu["theme"] = ""
-                menu["saved"] = true
+        local ok, data = pcall(function()
+            return http_service:JSONDecode(readfile(path))
+        end)
+
+        if not ok or type(data) ~= "table" then
+            menu["new_notification"]("failed to read theme "..theme, 3)
+            return false
+        end
+
+        local elements = theme_section["elements"]
+        local applied = 0
+
+        for i = 1, #elements do
+            local element = elements[i]
+            local color_flag = element["color_flag"]
+            local transparency_flag = element["transparency_flag"]
+
+            if color_flag and type(data[color_flag]) == "table" then
+                local color = data[color_flag]
+                element:set_colorpicker(color3_fromrgb(color[1], color[2], color[3]))
+                applied += 1
+            end
+
+            if transparency_flag and type(data[transparency_flag]) == "number" then
+                element:set_colorpicker_transparency(data[transparency_flag])
             end
         end
+
+        if applied == 0 then
+            menu["new_notification"]("theme "..theme.." has no colors", 3)
+            return false
+        end
+
+        menu["theme"] = theme
+        menu["saved"] = true
+
+        menu["new_notification"]("loaded theme "..theme, 1)
+
+        return true
     end
 
     local offset = 2
@@ -6842,14 +6869,7 @@ local create_click_connection = function(new_handle, object, callback)
         end)
 
         menu.get_theme_list = function()
-            local list = {}
-
-            local files = listfiles("sleepless/themes")
-            for _, file in files do
-                list[#list+1] = file:match("([^/\\]+)%.th$")
-            end
-
-            return list
+            return Library:GetThemes()
         end
 
         local settings_section = setmetatable({
@@ -7143,6 +7163,7 @@ local create_click_connection = function(new_handle, object, callback)
             })["on_color_change"], function(color)
                 menu["colors"]["logo"] = color
                 logo["Color"] = color
+                drag_logo["Color"] = color
             end)
 
             create_connection(theme_section:create_element({
@@ -7791,45 +7812,63 @@ local create_click_connection = function(new_handle, object, callback)
                 menu["colors"]["highlighted"] = color
             end)
 
-            theme_section:create_element({
+            menu_references["themes"] = theme_section:create_element({
                 ["name"] = "themes",
                 ["section"] = 2
             }, {
                 ["dropdown"] = {
-                    ["options"] = menu["get_theme_list"](),
-                    ["flag"] = "!themes",
-                    ["default"] = menu["theme"] and {menu["theme"]} or nil
+                    ["options"] = Library:GetThemes(),
+                    ["flag"] = "!themes"
                 }
             })
+
+            window.ThemeLists[#window.ThemeLists + 1] = menu_references["themes"]
 
             create_connection(theme_section:create_element({
                 ["name"] = "refresh themes",
                 ["section"] = 2
             }, {
-                ["button"] = {
-                    ["fake"] = true
-                }
+                ["button"] = {}
             })["on_clicked"], function()
-                local elements = theme_section["elements"]
-
-                for i = 1, #elements do
-                    local element = elements[i]
-                    if element["dropdown_flag"] then
-                        element:set_options(menu["get_theme_list"]())
-                        break
-                    end
-                end
+                Library:RefreshThemes()
             end)
 
             create_connection(theme_section:create_element({
                 ["name"] = "load theme",
                 ["section"] = 2
             }, {
+                ["button"] = {}
+            })["on_clicked"], function()
+                local name = flags["!themes"] and flags["!themes"][1]
+
+                if not name then
+                    menu["new_notification"]("no theme selected", 3)
+                    return
+                end
+
+                menu:load_theme(name)
+            end)
+
+            create_connection(theme_section:create_element({
+                ["name"] = "delete theme",
+                ["section"] = 2
+            }, {
                 ["button"] = {
-                    ["fake"] = true
+                    ["confirmation"] = true
                 }
             })["on_clicked"], function()
-                menu:load_theme(flags["!themes"][1])
+                local name = flags["!themes"] and flags["!themes"][1]
+
+                if not name then
+                    menu["new_notification"]("no theme selected", 3)
+                    return
+                end
+
+                if Library:DeleteTheme(name) then
+                    menu["new_notification"]("deleted theme "..name, 1)
+                else
+                    menu["new_notification"]("failed to delete theme", 3)
+                end
             end)
 
             theme_section:create_element({
@@ -7854,17 +7893,27 @@ local create_click_connection = function(new_handle, object, callback)
                     return
                 end
 
-                local file = "sleepless/themes/"..theme_name..".th"
+                if not isfolder(Library.ThemesFolder) then
+                    makefolder(Library.ThemesFolder)
+                end
+
+                local file = Library.ThemesFolder.."/"..theme_name..".th"
                 local data = {}
 
                 local elements = theme_section["elements"]
 
                 for i = 1, #elements do
                     local element = elements[i]
-                    local flag = element["color_flag"]
-                    if flag then
-                        local color = flags[flag]
-                        data[flag] = {floor(color["R"] * 255), floor(color["G"] * 255), floor(color["B"] * 255)}
+                    local color_flag = element["color_flag"]
+                    local transparency_flag = element["transparency_flag"]
+
+                    if color_flag then
+                        local color = flags[color_flag]
+                        data[color_flag] = {floor(color["R"] * 255), floor(color["G"] * 255), floor(color["B"] * 255)}
+                    end
+
+                    if transparency_flag then
+                        data[transparency_flag] = flags[transparency_flag] or 0
                     end
                 end
 
@@ -7872,14 +7921,35 @@ local create_click_connection = function(new_handle, object, callback)
 
                 menu["new_notification"]("successfully saved theme "..theme_name, 1)
 
-                local elements = theme_section["elements"]
+                Library:RefreshThemes()
+            end)
 
-                for i = 1, #elements do
-                    local element = elements[i]
-                    if element["dropdown_flag"] then
-                        element:set_options(menu["get_theme_list"]())
-                        break
+            menu_references["auto_load_theme"] = theme_section:create_element({
+                ["name"] = "auto load theme",
+                ["section"] = 2
+            }, {
+                ["toggle"] = {
+                    ["default"] = false,
+                    ["flag"] = "!auto_load_theme"
+                }
+            })
+
+            create_connection(menu_references["auto_load_theme"]["on_toggle_change"], function(bool)
+                if bool then
+                    local name = flags["!name"]
+
+                    if not name or name == "" then
+                        name = flags["!themes"] and flags["!themes"][1]
                     end
+
+                    if name and name ~= "" then
+                        Library:SetAutoLoadTheme(name)
+                    else
+                        menu["new_notification"]("no theme to auto load", 3)
+                        menu_references["auto_load_theme"]:set_toggle(false)
+                    end
+                else
+                    Library:ClearAutoLoadTheme()
                 end
             end)
 
@@ -7990,11 +8060,25 @@ local create_click_connection = function(new_handle, object, callback)
         return self
     end
 
+    function window:LoadTheme(name)
+        return menu.load_theme(menu, name)
+    end
+
     function window:RefreshConfigs()
         local list = Library:GetConfigs()
 
         for i = 1, #self.ConfigLists do
             self.ConfigLists[i]:set_options(list)
+        end
+
+        return self
+    end
+
+    function window:RefreshThemes()
+        local list = Library:GetThemes()
+
+        for i = 1, #self.ThemeLists do
+            self.ThemeLists[i]:set_options(list)
         end
 
         return self
@@ -8109,6 +8193,16 @@ local create_click_connection = function(new_handle, object, callback)
         end
     end
 
+    local auto_theme_name = Library:GetAutoLoadTheme()
+
+    if auto_theme_name and auto_theme_name ~= "" then
+        pcall(menu.load_theme, menu, auto_theme_name)
+
+        if menu_references["auto_load_theme"] then
+            menu_references["auto_load_theme"]:set_toggle(true)
+        end
+    end
+
     if menu["hide_on_load"] and config["AutoShow"] ~= true and not menu["touch_box"] then
         pop_menu(true)
     else
@@ -8172,6 +8266,28 @@ function Library:GetConfigs()
         if ok and type(files) == "table" then
             for _, file in files do
                 local name = file:match("([^/\\]+)%.txt$")
+
+                if name then
+                    list[#list + 1] = name
+                end
+            end
+        end
+    end
+
+    table.sort(list)
+
+    return list
+end
+
+function Library:GetThemes()
+    local list = {}
+
+    if isfolder(self.ThemesFolder) then
+        local ok, files = pcall(listfiles, self.ThemesFolder)
+
+        if ok and type(files) == "table" then
+            for _, file in files do
+                local name = file:match("([^/\\]+)%.th$")
 
                 if name then
                     list[#list + 1] = name
@@ -8267,6 +8383,30 @@ function Library:DeleteConfig(name)
     return ok
 end
 
+function Library:DeleteTheme(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    local path = self.ThemesFolder .. "/" .. name .. ".th"
+
+    if not isfile(path) then
+        return false
+    end
+
+    local ok = pcall(delfile, path)
+
+    if ok then
+        if self:GetAutoLoadTheme() == name then
+            self:ClearAutoLoadTheme()
+        end
+
+        self:RefreshThemes()
+    end
+
+    return ok
+end
+
 function Library:SetAutoLoad(name)
     if type(name) ~= "string" or name == "" then
         return false
@@ -8305,9 +8445,53 @@ function Library:ClearAutoLoad()
     end
 end
 
+function Library:SetAutoLoadTheme(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    if not isfolder("sleepless") then
+        makefolder("sleepless")
+    end
+
+    return pcall(writefile, self.AutoLoadThemeFile, name)
+end
+
+function Library:GetAutoLoadTheme()
+    if not isfile(self.AutoLoadThemeFile) then
+        return nil
+    end
+
+    local ok, content = pcall(readfile, self.AutoLoadThemeFile)
+
+    if not ok or not content then
+        return nil
+    end
+
+    content = content:gsub("%s+$", "")
+
+    if content == "" then
+        return nil
+    end
+
+    return content
+end
+
+function Library:ClearAutoLoadTheme()
+    if isfile(self.AutoLoadThemeFile) then
+        pcall(delfile, self.AutoLoadThemeFile)
+    end
+end
+
 function Library:RefreshConfigs()
     for i = 1, #self.Windows do
         pcall(self.Windows[i].RefreshConfigs, self.Windows[i])
+    end
+end
+
+function Library:RefreshThemes()
+    for i = 1, #self.Windows do
+        pcall(self.Windows[i].RefreshThemes, self.Windows[i])
     end
 end
 
