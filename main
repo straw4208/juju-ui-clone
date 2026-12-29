@@ -8777,6 +8777,16 @@ local function vp_attach_viewport(target_table)
             return self
         end
 
+
+        local function safe_connect(signal, fn)
+    if typeof(signal) ~= "RBXScriptSignal" then
+        warn("safe_connect: expected RBXScriptSignal, got", typeof(signal), signal)
+        return nil
+    end
+    return create_connection(signal, fn)
+end
+
+
         function vp_api:SetHeight(new_height)
             if type(new_height) == "number" and new_height > 0 then
                 height = new_height
