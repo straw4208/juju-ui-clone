@@ -8847,7 +8847,369 @@ function section:AddViewport(id_or_props, maybe_props)
 
     return vp_api
 end
+local function vp_attach_viewport(target_table)
+    function target_table:AddViewport(id_or_props, maybe_props)
+        local id, props
+        if type(id_or_props) == "table" then
+            props = id_or_props
+            id = props.Name or props.Id or (type(gen_flag) == "function" and gen_flag()) or "Viewport"
+        else
+            id = id_or_props or (type(gen_flag) == "function" and gen_flag()) or "Viewport"
+            props = maybe_props or {}
+        end
 
+        local height = props.Height or 200
+        local interactive = props.Interactive == true        -- spec default: false
+        local auto_focus = props.AutoFocus ~= false         -- spec default: true
+        local should_clone = props.Clone ~= false           -- spec default: true
+        local corner_radius = (type(radius) == "number" and radius) or (menu and menu["corner_radius"]) or 4
+
+        local holder = drawing_proxy["new"]("Square", {
+            ["Parent"] = self["inside"],
+            ["Position"] = udim2_new(0, 10, 0, self["total_y_size"]),
+            ["Size"] = udim2_new(1, -20, 0, height + 20),
+            ["Transparency"] = 0,
+            ["Filled"] = true,
+            ["Visible"] = true,
+        })
+
+        local border = drawing_proxy["new"]("Image", {
+            ["Parent"] = holder,
+            ["Position"] = udim2_new(0, 0, 0, 0),
+            ["Size"] = udim2_new(1, 0, 0, height + 20),
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = corner_radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 5,
+            ["Visible"] = true,
+        })
+
+        local border_parent = (type(border) == "table" and border["object"]) or holder
+        local viewport = create_instance("ViewportFrame", {
+            ["Parent"] = border_parent,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["BackgroundColor3"] = menu["colors"]["background"],
+            ["BackgroundTransparency"] = 0,
+            ["BorderSizePixel"] = 0,
+            ["ClipsDescendants"] = true,
+            ["ZIndex"] = 6,
+            ["Ambient"] = Color3.fromRGB(160, 160, 160),
+            ["LightColor"] = Color3.fromRGB(255, 255, 255),
+        })
+
+        create_instance("UICorner", {
+            ["CornerRadius"] = UDim.new(0, corner_radius),
+            ["Parent"] = viewport,
+        })
+
+        local world = create_instance("WorldModel", { ["Parent"] = viewport })
+
+        local owns_cam = false
+        local cam = props.Camera
+        if typeof(cam) ~= "Instance" or not cam:IsA("Camera") then
+            cam = create_instance("Camera", { ["FieldOfView"] = 60 })
+            owns_cam = true
+        end
+        cam.CameraType = Enum.CameraType.Scriptable
+        cam.Parent = viewport
+        viewport.CurrentCamera = cam
+
+        local current_object = nil
+        local current_owned_clone = false
+        local yaw, pitch = 0, 0.25
+        local distance = 6
+        local look_target = Vector3.zero
+        local connections = {}
+        local dragging = false
+        local last_pos = nil
+
+        local function track_conn(conn)
+            if conn then connections[#connections + 1] = conn end
+            return conn
+        end
+
+        local function get_pivot()
+            if not current_object or not current_object.Parent then return nil end
+            if current_object:IsA("Model") then
+                local ok, cf = pcall(function() return current_object:GetPivot() end)
+                return ok and cf.Position or look_target
+            elseif current_object:IsA("BasePart") then
+                return current_object.Position
+            end
+            return look_target
+        end
+
+        local function get_radius()
+            if not current_object or not current_object.Parent then return 3 end
+            if current_object:IsA("Model") then
+                local ok, _, size = pcall(function() return current_object:GetBoundingBox() end)
+                if ok and typeof(size) == "Vector3" and size.Magnitude > 0 then
+                    return math.max(size.Magnitude * 0.6, 1.5)
+                end
+            elseif current_object:IsA("BasePart") then
+                return math.max(current_object.Size.Magnitude * 0.6, 1.5)
+            end
+            return 3
+        end
+
+        local function apply_camera()
+            if not cam or not cam.Parent then return end
+            pitch = clamp(pitch, -1.35, 1.35)
+            distance = math.max(distance, 0.25)
+            local cp = math.cos(pitch)
+            local dir = Vector3.new(cp * math.sin(yaw), math.sin(pitch), cp * math.cos(yaw))
+            cam.CFrame = CFrame.lookAt(look_target + dir * distance, look_target)
+        end
+
+        local function clear_world_objects()
+            for _, child in ipairs(world:GetChildren()) do
+                if current_owned_clone and child == current_object then
+                    child:Destroy()
+                elseif child.Parent == world then
+                    child.Parent = nil
+                end
+            end
+            current_object = nil
+            current_owned_clone = false
+        end
+
+        local function is_over_viewport(pos)
+            local p, s = viewport.AbsolutePosition, viewport.AbsoluteSize
+            if s.X > 0 and s.Y > 0 then
+                return pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y
+            end
+            local bp, bs = border["real_position"], border["real_size"]
+            return bp and bs and pos.X >= bp.X and pos.X <= bp.X + bs.X and pos.Y >= bp.Y and pos.Y <= bp.Y + bs.Y
+        end
+
+        local vp_api = {
+            Id = id,
+            ViewportFrame = viewport,
+            Camera = cam,
+            frame = holder,
+            total_y_size = height + 20,
+            visible = true,
+            section = self,
+        }
+
+        function vp_api:SetObject(obj, clone_override)
+            clear_world_objects()
+            if typeof(obj) == "Instance" then
+                local use_clone = (clone_override ~= nil) and (clone_override == true) or should_clone
+                local target_obj = use_clone and obj:Clone() or obj
+                target_obj.Parent = world
+                current_object = target_obj
+                current_owned_clone = use_clone
+                look_target = get_pivot() or Vector3.zero
+                if auto_focus then
+                    self:Focus()
+                else
+                    apply_camera()
+                end
+            end
+            return self
+        end
+
+        function vp_api:SetCamera(new_cam)
+            if typeof(new_cam) == "Instance" and new_cam:IsA("Camera") then
+                if owns_cam and cam and cam ~= new_cam then cam:Destroy() end
+                owns_cam = false
+                cam = new_cam
+                cam.CameraType = Enum.CameraType.Scriptable
+                cam.Parent = viewport
+                viewport.CurrentCamera = cam
+                vp_api.Camera = cam
+                apply_camera()
+            end
+            return self
+        end
+
+        function vp_api:SetCameraCFrame(cf)
+            if typeof(cf) == "CFrame" then
+                cam.CFrame = cf
+                local pivot = get_pivot() or look_target
+                local offset = cf.Position - pivot
+                distance = math.max(offset.Magnitude, 0.25)
+                if offset.Magnitude > 0.05 then
+                    local dir = offset.Unit
+                    pitch = math.asin(clamp(dir.Y, -0.99, 0.99))
+                    yaw = math.atan2(dir.X, dir.Z)
+                end
+            end
+            return self
+        end
+
+        function vp_api:GetCameraCFrame()
+            return cam.CFrame
+        end
+
+        function vp_api:Rotate(delta_yaw_deg, delta_pitch_deg)
+            yaw += math.rad(delta_yaw_deg or 0)
+            pitch = clamp(pitch + math.rad(delta_pitch_deg or 0), -1.35, 1.35)
+            apply_camera()
+            return self
+        end
+
+        function vp_api:Zoom(delta_studs)
+            distance = math.max(distance - (delta_studs or 0), 0.25)
+            apply_camera()
+            return self
+        end
+
+        function vp_api:LookAt(pos)
+            look_target = pos or get_pivot() or look_target
+            cam.CFrame = CFrame.lookAt(cam.CFrame.Position, look_target)
+            return self
+        end
+
+        function vp_api:SetDistance(dist)
+            if type(dist) == "number" and dist > 0 then
+                local pivot = get_pivot() or look_target
+                local offset = cam.CFrame.Position - pivot
+                local dir = offset.Magnitude > 0.001 and offset.Unit or Vector3.new(0, 0.25, 1).Unit
+                distance = math.max(dist, 0.25)
+                look_target = pivot
+                cam.CFrame = CFrame.lookAt(pivot + dir * distance, pivot)
+            end
+            return self
+        end
+
+        function vp_api:GetDistance()
+            local pivot = get_pivot()
+            if not pivot then return 0 end
+            return (cam.CFrame.Position - pivot).Magnitude
+        end
+
+        function vp_api:SetFieldOfView(fov)
+            if type(fov) == "number" then
+                cam.FieldOfView = clamp(fov, 1, 120)
+            end
+            return self
+        end
+
+        function vp_api:SetInteractive(state)
+            interactive = state == true
+            if not interactive then dragging = false; last_pos = nil end
+            return self
+        end
+
+        function vp_api:SetHeight(new_height)
+            if type(new_height) == "number" and new_height > 0 then
+                height = new_height
+                vp_api.total_y_size = height + 20
+                holder["Size"] = udim2_new(1, -20, 0, height + 20)
+                border["Size"] = udim2_new(1, 0, 0, height + 20)
+                self:recalculate_size()
+            end
+            return self
+        end
+
+        function vp_api:Focus()
+            local pivot = get_pivot()
+            if not pivot then return self end
+            look_target = pivot
+            distance = math.max(get_radius() * 1.6, 1)
+            apply_camera()
+            return self
+        end
+
+        function vp_api:SetVisible(visible)
+            vp_api.visible = visible == true
+            holder["Visible"] = vp_api.visible
+            viewport.Visible = vp_api.visible
+            if not vp_api.visible then dragging = false; last_pos = nil end
+            self:recalculate_size()
+            return self
+        end
+
+        function vp_api:Destroy()
+            for i = #connections, 1, -1 do
+                local c = connections[i]
+                if c and c.Disconnect then pcall(function() c:Disconnect() end) end
+                connections[i] = nil
+            end
+            clear_world_objects()
+            if owns_cam and cam then pcall(function() cam:Destroy() end) end
+            holder:Destroy()
+            for i = #self["elements"], 1, -1 do
+                if self["elements"][i] == vp_api then
+                    remove(self["elements"], i)
+                    break
+                end
+            end
+            self:recalculate_size()
+        end
+
+        track_conn(create_connection(viewport.InputBegan, function(input)
+            if not interactive or not vp_api.visible then return end
+            local t = input.UserInputType
+            if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+                dragging = true
+                last_pos = Vector2.new(input.Position.X, input.Position.Y)
+            end
+        end))
+
+        track_conn(create_connection(viewport.InputEnded, function(input)
+            local t = input.UserInputType
+            if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+                dragging = false
+                last_pos = nil
+            end
+        end))
+
+        track_conn(create_connection(user_input_service.WindowFocusReleased, function()
+            dragging = false
+            last_pos = nil
+        end))
+
+        track_conn(create_connection(user_input_service.InputChanged, function(input)
+            if not interactive or not vp_api.visible then return end
+            if input.UserInputType == Enum.UserInputType.MouseWheel then
+                local mouse = (type(get_mouse_position_cached) == "function" and get_mouse_position_cached())
+                    or user_input_service:GetMouseLocation()
+                if is_over_viewport(mouse) then
+                    vp_api:Zoom(input.Position.Z * 1.2)
+                end
+                return
+            end
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                local pos = Vector2.new(input.Position.X, input.Position.Y)
+                if last_pos then
+                    local delta = pos - last_pos
+                    yaw -= delta.X * 0.01
+                    pitch = clamp(pitch + delta.Y * 0.01, -1.35, 1.35)
+                    apply_camera()
+                end
+                last_pos = pos
+            end
+        end))
+
+        if props.Object then
+            vp_api:SetObject(props.Object, should_clone)
+        else
+            apply_camera()
+        end
+
+        if type(props.Callback) == "function" then
+            pcall(props.Callback, vp_api)
+        end
+
+        if Library and Library.Options and id then
+            Library.Options[id] = vp_api
+        end
+
+        self["elements"][#self["elements"] + 1] = vp_api
+        self:recalculate_size()
+        return vp_api
+    end
+end
+
+vp_attach_viewport(section)
+if groupbox then
+    groupbox.AddViewport = section.AddViewport
+end
     function obsidian_tab:AddTab(name, icon, subTabs)
         return window:AddTab(name, icon, subTabs)
     end
