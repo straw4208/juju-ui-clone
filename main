@@ -8663,23 +8663,23 @@ function Library:GetWindow()
     return self.CurrentWindow
 end
 
+
 function Library:Notify(notify)
-    local title, text, duration, type
+    local title, text, duration, kind
 
     if type(notify) == "table" then
         title = notify["Title"]
         text = notify["Text"]
         duration = notify["Duration"]
-        type = notify["Type"]
+        kind = notify["Type"]
     else
         text = notify
     end
 
     if self.CurrentWindow then
-        self.CurrentWindow.Menu["new_notification"](text, type, duration, nil, title)
+        self.CurrentWindow.Menu["new_notification"](text, kind, duration, nil, title)
     end
 end
-
 function Library:Toggle()
     if self.CurrentWindow then
         self.CurrentWindow:Toggle()
