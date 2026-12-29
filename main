@@ -9060,23 +9060,51 @@ function Library:ClearAutoLoad()
     end
 end
 
+local function resolve_autoload_file(library)
+    local primary = library.AutoLoadFile or "sleepless/Configs/autoload.txt"
+    local fallback = "sleepless/autoload.txt"
+
+    if type(isfile) == "function" then
+        if isfile(primary) then
+            return primary
+        end
+        if isfile(fallback) then
+            return fallback
+        end
+    end
+
+    return primary
+end
+
 function Library:AutoLoadConfig(fallback_name)
     if self._AutoloadDone then
         return false
     end
     self._AutoloadDone = true
 
-    local target = self:GetAutoLoad()
+    local autoload_path = resolve_autoload_file(self)
+    local target = nil
+
+    if type(isfile) == "function" and isfile(autoload_path) then
+        local ok, raw = pcall(readfile, autoload_path)
+        if ok and type(raw) == "string" then
+            local clean = raw:gsub("%.txt$", ""):match("^%s*(.-)%s*$")
+            if clean ~= "" then
+                target = clean
+            end
+        end
+    end
+
     if not target then
-        target = sanitize_config_name(fallback_name)
+        target = tostring(fallback_name or ""):gsub("%.txt$", ""):match("^%s*(.-)%s*$")
         if target == "" then
             return false
         end
-        self:SetAutoLoad(target)
     end
 
-    local path = get_config_file_path(self, target)
-    if not path or type(isfile) ~= "function" or not isfile(path) then
+    local configs_folder = self.ConfigsFolder or "sleepless/Configs"
+    local cfg_path = configs_folder .. "/" .. target .. ".txt"
+    if type(isfile) ~= "function" or not isfile(cfg_path) then
         return false
     end
 
