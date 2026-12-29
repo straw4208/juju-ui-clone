@@ -7554,63 +7554,79 @@ do
                 ["toggle"] = {["default"] = do_notifications, ["flag"] = "!notifications"}
             })
 
+            menu_references["hide_on_load"] = settings_section:create_element({
+                ["name"] = "hide on load"
+            }, {
+                ["toggle"] = {
+                    ["default"] = false,
+                    ["flag"] = "hide_on_load",
+                    ["callback"] = function(state)
+                        if menu_open ~= nil and menu["gui"] then
+                            if state then
+                                menu_open = false
+                                menu["gui"].Visible = false
+                            else
+                                menu_open = true
+                                menu["gui"].Visible = true
+                            end
+                            local btn = menu["gui"]:FindFirstChild("SleeplessMobileToggle")
+                            if btn then
+                                btn.Text = menu_open and "CLOSE" or "OPEN"
+                            end
+                        end
+                    end
+                }
+            })
 
-menu_references["hide_on_load"] = settings_section:create_element({
-    ["name"] = "hide on load"
-}, {
-    ["toggle"] = {
-        ["default"] = false,
-        ["flag"] = "hide_on_load", 
-        ["callback"] = function(state)
-            if state and menu_open then
-            end
-        end
-    }
-})
+            task.defer(function()
+                task.wait()
+                if Library and type(Library.AutoLoadConfig) == "function" then
+                    pcall(Library.AutoLoadConfig)
+                end
+                task.wait()
 
-task.defer(function()
-    task.wait()
+                local should_hide = false
+                local el = menu_references["hide_on_load"]
 
-    local should_hide = false
+                if el and type(el.GetValue) == "function" then
+                    local ok, val = pcall(el.GetValue, el)
+                    if ok and val == true then
+                        should_hide = true
+                    end
+                end
 
-    if Library and type(Library.GetFlag) == "function" then
-        local ok, val = pcall(Library.GetFlag, "hide_on_load")
-        if ok and val == true then
-            should_hide = true
-        end
-    end
+                if not should_hide and Library and type(Library.GetFlag) == "function" then
+                    local ok, val = pcall(Library.GetFlag, "hide_on_load")
+                    if ok and val == true then
+                        should_hide = true
+                    end
+                end
 
-    if not should_hide and type(flags) == "table" then
-        should_hide = flags["hide_on_load"] == true
-    end
+                if not should_hide and type(flags) == "table" then
+                    should_hide = flags["hide_on_load"] == true
+                end
 
-    if not should_hide and menu_references["hide_on_load"] then
-        local el = menu_references["hide_on_load"]
-        if type(el.GetValue) == "function" then
-            local ok, val = pcall(el.GetValue, el)
-            if ok and val == true then
-                should_hide = true
-            end
-        end
-    end
+                if should_hide then
+                    if type(menu_toggle) == "function" and menu_open then
+                        menu_toggle()
+                    elseif Library and type(Library.Toggle) == "function" and Library:GetWindow() and Library:GetWindow():IsOpen() then
+                        Library:Toggle()
+                    elseif menu["gui"] then
+                        menu_open = false
+                        menu["gui"].Visible = false
+                    end
+                else
+                    if menu["gui"] then
+                        menu_open = true
+                        menu["gui"].Visible = true
+                    end
+                end
 
-    if should_hide then
-        if type(menu_toggle) == "function" and menu_open then
-            menu_toggle()
-        elseif Library and type(Library.Toggle) == "function" and Library:GetWindow() and Library:GetWindow():IsOpen() then
-            Library:Toggle()
-        elseif menu["gui"] then
-            menu_open = false
-            menu["gui"].Visible = false
-        end
-    end
-
-    local btn = menu["gui"] and menu["gui"]:FindFirstChild("SleeplessMobileToggle")
-    if btn then
-        btn.Text = (menu_open and "CLOSE" or "OPEN")
-    end
-end)
-
+                local btn = menu["gui"] and menu["gui"]:FindFirstChild("SleeplessMobileToggle")
+                if btn then
+                    btn.Text = menu_open and "CLOSE" or "OPEN"
+                end
+            end)
             menu_references["animations"] = settings_section:create_element({
                 ["name"] = "animations"
             }, {
