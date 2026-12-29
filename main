@@ -1,11 +1,14 @@
---ui main
-repeat task["wait"]() until game:IsLoaded()
+local Library = {}
+Library.Flags = {}
+Library.Elements = {}
+Library.Windows = {}
+Library.CurrentWindow = nil
+Library.ConfigsFolder = "sleepless/Configs"
+Library.AutoLoadFile = "sleepless/autoload.txt"
 
+local flags = Library.Flags
 
-if getgenv()["SLEEPLESS_LIB"] then
-    getgenv()["SLEEPLESS_LIB"]:Unload()
-end
-
+repeat task.wait() until game:IsLoaded()
 
 if not LPH_OBFUSCATED then
     LPH_JIT_MAX = function(...) return ... end
@@ -15,11 +18,8 @@ if not LPH_OBFUSCATED then
     LPH_JIT = function(...) return ... end
 end
 
-
 local user_input_service = cloneref(game:GetService("UserInputService"))
-local get_mouse_location = user_input_service["GetMouseLocation"]
 local tween_service = cloneref(game:GetService("TweenService"))
-local get_value = tween_service["GetValue"]
 local http_service = cloneref(game:GetService("HttpService"))
 local workspace = workspace
 local camera = cloneref(workspace["CurrentCamera"])
@@ -41,16 +41,12 @@ local math_abs = math["abs"]
 local wait = task["wait"]
 local type = type
 
-
-
 local perf_clock = os["clock"]
 local cached_mouse_position = nil
 local cached_mouse_tick = 0
 local touch_position = nil
 local cached_viewport_size = nil
 local cached_viewport_tick = 0
-
-
 
 local ui_scale = clamp(math["min"](camera.ViewportSize["Y"]/470, camera.ViewportSize["X"]/650), 0.5, 1)
 
@@ -88,17 +84,11 @@ local quad = Enum["EasingStyle"]["Quad"]
 
 local show_transparency = {Transparency = 1}
 local hide_transparency = {Transparency = 0}
-local menu_references = {}
 
 local out = Enum["EasingDirection"]["Out"]
 
 local connections = {}
 local heartbeat = {}
-local flags = {
-    ["keybinds_position"] = {15, get_viewport_size_cached()["Y"]/2 - 10}
-}
-
--- > ( global cheat functions )
 
 local create_connection = LPH_NO_VIRTUALIZE(function(signal, callback)
     local connection = signal:Connect(callback)
@@ -130,13 +120,9 @@ local remove = LPH_NO_VIRTUALIZE(function(tbl, index)
     tbl[length] = nil
 end)
 
--- > ( signal library )
-
 local signal = {}
 
 do
-    -- > ( connection class)
-
     local connection = {}
 
     connection["__index"] = connection
@@ -164,8 +150,6 @@ do
         end
     end
 
-    -- > ( signal class )
-
     signal["__index"] = signal
 
     signal.new = LPH_JIT_MAX(function()
@@ -190,8 +174,6 @@ do
     end
 end
 
--- > ( tween library )
-
 local active_tweens = {
     Color = {},
     Color3 = {},
@@ -210,10 +192,10 @@ local active_tweens = {
     [15] = {}
 }
 
-local tween = nil 
+local tween = nil
 do
     local sqrt = math["sqrt"]
- 
+
     tween = LPH_NO_VIRTUALIZE(function(object, properties, easing_style, _, tween_duration)
         local start_time = clock()
 
@@ -237,8 +219,6 @@ do
             if property == "Color" or property == "Color3" or property == "FillColor" or property == "OutlineColor" then
                 tween_functions[property] = function()
                     local t = math["min"]((clock() - start_time)/tween_duration, 1)
-                    -- > sine lives inside the alpha chain, the old parens made it
-                    -- dead code by OR-ing it against the always-truthy Color3
 
                     local alpha = easing_style == exponential and (t == 1 and 1 or 1 - 2 ^ (-10 * t))
                         or easing_style == quad and t^2
@@ -286,61 +266,119 @@ do
     end)
 end
 
--- > ( frame loop, drives every tween )
-
-create_connection(cloneref(game:GetService("RunService"))["Heartbeat"], LPH_NO_VIRTUALIZE(function(dt)
+cloneref(game:GetService("RunService"))["Heartbeat"]:Connect(LPH_NO_VIRTUALIZE(function(dt)
     for i = 1, #heartbeat do
         spawn(heartbeat[i], dt)
     end
 end))
 
--- > ( menu )
+local function encode_value(value)
+    if typeof(value) == "Color3" then
+        return {
+            __t = "color",
+            r = floor(value["R"] * 255 + 0.5),
+            g = floor(value["G"] * 255 + 0.5),
+            b = floor(value["B"] * 255 + 0.5)
+        }
+    elseif typeof(value) == "EnumItem" then
+        return {
+            __t = "enum",
+            enum = (tostring(value["EnumType"]):gsub("Enum%.", "")),
+            name = value["Name"]
+        }
+    elseif type(value) == "table" then
+        local list = {}
+        for i = 1, #value do
+            list[i] = tostring(value[i])
+        end
+        return {
+            __t = "list",
+            v = list
+        }
+    end
 
-local menu = {
-    accent = color3_fromrgb(255, 213, 253),
-    colors = {
-        ["shadow"] = color3_fromrgb(154, 213, 222),
-        ["accent"] = color3_fromrgb(154, 213, 222),
-        ["active_text"] = color3_fromrgb(197, 197, 197),
-        ["keybind_text"] = color3_fromrgb(197, 197, 197),
-        ["border"] = color3_fromrgb(24, 25, 24),
-        ["inactive_text"] = color3_fromrgb(75, 72, 72),
-        ["highlighted"] = color3_fromrgb(51, 65, 70),
-        ["dark_text"] = color3_fromrgb(70, 85, 87),
-        ["image"] = color3_fromrgb(89, 89, 89),
-        ["section"] = color3_fromrgb(6, 6, 6),
-        ["background"] = color3_fromrgb(0, 0, 0),
-        ["success"] = color3_fromrgb(154, 213, 222),
-        ["error"] = color3_fromrgb(39, 60, 96),
-        ["alert"] = color3_fromrgb(30, 51, 61),
-        ["logo"] = color3_fromrgb(154, 213, 222),
-        ["juju"] = color3_fromrgb(154, 213, 222),
-        ["build"] = color3_fromrgb(154, 213, 222),
-        ["cursor"] = color3_fromrgb(154, 213, 222),
-    },
-    settings = {},
-    notifications = {},
-    groups = {},
-    favorites = {},
-    initial_base_offset = 75,
-    ordered_groups = {},
-    theme = ""
-}
+    return value
+end
 
-do
-    -- > ( file system )
+local function decode_value(value)
+    if type(value) ~= "table" then
+        return value
+    end
+
+    if value["__t"] == "color" then
+        return color3_fromrgb(value["r"], value["g"], value["b"])
+    elseif value["__t"] == "enum" then
+        local enum = Enum[value["enum"]]
+        return enum and enum[value["name"]] or nil
+    elseif value["__t"] == "list" then
+        return value["v"]
+    end
+
+    return value
+end
+
+function Library:CreateWindow(config)
+    config = config or {}
+
+    if getgenv()["_SLEEPLESS"] then
+        pcall(getgenv()["_SLEEPLESS"])
+    end
+
+    local menu = {
+        accent = color3_fromrgb(255, 213, 253),
+        colors = {
+            ["shadow"] = color3_fromrgb(154, 213, 222),
+            ["accent"] = color3_fromrgb(154, 213, 222),
+            ["active_text"] = color3_fromrgb(197, 197, 197),
+            ["keybind_text"] = color3_fromrgb(197, 197, 197),
+            ["border"] = color3_fromrgb(24, 25, 24),
+            ["inactive_text"] = color3_fromrgb(75, 72, 72),
+            ["highlighted"] = color3_fromrgb(51, 65, 70),
+            ["dark_text"] = color3_fromrgb(70, 85, 87),
+            ["image"] = color3_fromrgb(89, 89, 89),
+            ["section"] = color3_fromrgb(6, 6, 6),
+            ["background"] = color3_fromrgb(0, 0, 0),
+            ["success"] = color3_fromrgb(154, 213, 222),
+            ["error"] = color3_fromrgb(39, 60, 96),
+            ["alert"] = color3_fromrgb(30, 51, 61),
+            ["logo"] = color3_fromrgb(154, 213, 222),
+            ["sleepless"] = color3_fromrgb(154, 213, 222),
+            ["build"] = color3_fromrgb(154, 213, 222),
+            ["cursor"] = color3_fromrgb(154, 213, 222),
+        },
+        settings = {},
+        notifications = {},
+        groups = {},
+        favorites = {},
+        initial_base_offset = 75,
+        ordered_groups = {},
+        theme = ""
+    }
+
+    local window = {
+        Menu = menu,
+        Groups = menu["groups"],
+        ConfigLists = {},
+        Title = config["Title"],
+        Footer = config["Footer"]
+    }
+
+    menu_references = {}
 
     do
         local files = {
             ["themes"] = {
-                ["default.th"] = [[{"!juju_color":[154,213,222],"!logo_color":[154,213,222],"!error_color":[39,60,96],"!build_color":[154,213,222],"!image_color":[89,89,89],"!border_color":[24,25,24],"!alert_color":[30,51,61],"!cursor_color":[154,213,222],"!accent_color":[154,213,222],"!shadow_color":[154,213,222],"!success_color":[154,213,222],"!dark_text_color":[70,85,87],"!section_color":[6,6,6],"!active_text_color":[197,197,197],"!inactive_text_color":[75,72,72],"!keybind_text_color":[197,197,197],"!background_color":[0,0,0],"!active_border_color":[51,65,70]}]],
+                ["default.th"] = [[{"!sleepless_color":[154,213,222],"!logo_color":[154,213,222],"!error_color":[39,60,96],"!build_color":[154,213,222],"!image_color":[89,89,89],"!border_color":[24,25,24],"!alert_color":[30,51,61],"!cursor_color":[154,213,222],"!accent_color":[154,213,222],"!shadow_color":[154,213,222],"!success_color":[154,213,222],"!dark_text_color":[70,85,87],"!section_color":[6,6,6],"!active_text_color":[197,197,197],"!inactive_text_color":[75,72,72],"!keybind_text_color":[197,197,197],"!background_color":[0,0,0],"!active_border_color":[51,65,70]}]],
             },
             ["data.dat"] = [[{"notifications":true,"theme":"","favorites":[]}]]
         }
 
+        if not isfolder("sleepless") then
+            makefolder("sleepless")
+        end
 
-        if not isfolder("juju_bigworm") then
-            makefolder("juju_bigworm")
+        if not isfolder("sleepless/Configs") then
+            makefolder("sleepless/Configs")
         end
 
         local recursive_check
@@ -361,15 +399,11 @@ do
             end
         end
 
-        recursive_check("juju_bigworm/", files)
+        recursive_check("sleepless/", files)
     end
 
     menu["touch_only"] = user_input_service["TouchEnabled"] and not user_input_service["KeyboardEnabled"]
     menu["pointer_moved"] = signal["new"]()
-
-    -- > ( renderer )
-    -- everything is drawn with roblox instances. executor Drawing libraries
-    -- are missing images on a lot of mobile executors, instances always show
 
     local drawing = {}
 
@@ -383,6 +417,8 @@ do
             ["Parent"] = hui
         })
 
+        window.Gui = menu["gui"]
+
         local text_service = cloneref(game:GetService("TextService"))
         local color_sequence = ColorSequence["new"]
         local color_keypoint = ColorSequenceKeypoint["new"]
@@ -390,8 +426,6 @@ do
         local from_offset = UDim2["fromOffset"]
         local font = Enum["Font"]["Arial"]
         local text_bounds = vector2_new(10000, 10000)
-
-        -- > icons are pixel art: "size;x,y,width,height,alpha;..."
 
         local icons = {
             ["check"] = "8;6,1,2,1,4;5,2,2,1,4;4,3,2,1,4;0,4,2,1,4;3,4,2,1,4;1,5,3,1,4;2,6,1,1,4",
@@ -435,8 +469,6 @@ do
             })
         end
 
-        -- > position and size land on whole pixels so edges stay sharp
-
         local place = LPH_NO_VIRTUALIZE(function(object)
             local values = object["values"]
             local instance = object["instance"]
@@ -460,8 +492,6 @@ do
             local grid = object["grid"]
 
             if grid then
-                -- > close to its own size an icon is drawn 1:1 and centered
-
                 if width/grid > 0.7 and width/grid < 1.2 then
                     x = x + floor((width - grid)/2 + 0.5)
                     y = y + floor((height - grid)/2 + 0.5)
@@ -680,9 +710,6 @@ do
                 ["BackgroundTransparency"] = is_text and 1 or 0
             })
 
-            -- > every field the renderer reads later exists up front, because a
-            -- > missing one would go through __index and __newindex instead
-
             local object = {
                 ["class"] = class,
                 ["instance"] = instance,
@@ -743,8 +770,6 @@ do
             return setmetatable(object, object_class)
         end
     end
-
-    -- > ( global menu variables )
 
     local context_action_service = cloneref(game:GetService("ContextActionService"))
         local context_action_click = tostring({}):sub(math_random(8,12))
@@ -807,11 +832,6 @@ do
     config_image_data = img.config
     local menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - 575/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
 
-    -- > resolution change: keep the menu on screen. the position was computed
-    -- once at load under the old resolution; track the last known viewport and
-    -- slide the menu (and its drag frame) by the delta so it never ends up
-    -- off-screen after a display switch
-
     local last_known_viewport = get_viewport_size_cached()
 
     create_connection(camera:GetPropertyChangedSignal("ViewportSize"), function()
@@ -867,13 +887,8 @@ do
         ["colorpicker_value"] = 0
     }
 
-    -- > ( drawing proxy )
-
     local drawing_proxy = {}
     local drawn = {}
-
-    -- > what a destroyed proxy points at, so tweens and delayed callbacks that
-    -- > outlive a drawing write into this table instead of a dead drawing
 
     local dead_object = {
         ["Position"] = vector2_new(0, 0),
@@ -972,7 +987,7 @@ do
 
         local update_proxy_size
         update_proxy_size = LPH_NO_VIRTUALIZE(function(proxy, size)
-            if type(proxy) ~= "table" or type(proxy["real_size"]) == "number" then -- ??
+            if type(proxy) ~= "table" or type(proxy["real_size"]) == "number" then
                 return
             end
 
@@ -991,11 +1006,8 @@ do
             local children = proxy["children"]
             for i = 1, #children do
                 local child = children[i]
-                local old = child["real_size"]
                 update_proxy_size(child, child["size"])
-                
                 update_proxy_position(child, child["position"])
-
             end
         end)
 
@@ -1033,8 +1045,6 @@ do
             return property == "tween_size" and self["size"] or property == "tween_position" and self["position"] or property == "Destroy" and self["destroy"] or (property == "Position" or property == "Size" or property == "TextBounds") and self["object"][property]/ui_scale or self["object"][property]
         end
     end
-
-    -- > ( menu creation )
 
     local ui = {}
     ui.cursor = drawing_proxy["new"]("Image", {
@@ -1076,10 +1086,10 @@ do
         ["Visible"] = true,
         ["Transparency"] = 1
     })
-    ui.juju_text = drawing_proxy["new"]("Text", {
+    ui.sleepless_text = drawing_proxy["new"]("Text", {
         ["Font"] = 1,
         ["Color"] = color3_fromrgb(255, 255, 255),
-        ["Text"] = "juju bigworm",
+        ["Text"] = config["Title"] or "Sleepless",
         ["Parent"] = ui.logo,
         ["Position"] = udim2_new(1, 5, 0, 3),
         ["Size"] = 14,
@@ -1089,7 +1099,7 @@ do
     ui.build_text = drawing_proxy["new"]("Text", {
         ["Font"] = 1,
         ["Color"] = menu["colors"]["accent"],
-        ["Text"] = "reborn",
+        ["Text"] = config["Footer"] or "",
         ["Parent"] = ui.logo,
         ["Position"] = udim2_new(1, 5, 0, 19),
         ["Size"] = 14,
@@ -1097,10 +1107,7 @@ do
         ["Transparency"] = 1
     })
 
-    -- > "juju bigworm" doesn't fit the original 100px sidebar, so the sidebar
-    -- > and the menu grow by the same amount and the right side keeps its size
-
-    menu["sidebar"] = math_max(145, 65 + floor(ui.juju_text["TextBounds"]["X"]))
+    menu["sidebar"] = math_max(145, 65 + floor(ui.sleepless_text["TextBounds"]["X"]))
     menu["width"] = 475 + menu["sidebar"]
     menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - menu["width"]/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
     ui.frame["Position"] = menu_position
@@ -1258,17 +1265,11 @@ do
         ["Transparency"] = 1
     })
 
-    -- > ( menu drawing shortcuts )
-    --[[ kept as globals on purpose:
-         the menu scope holds 200+ live locals and luau
-         caps a function at 200 registers, so these
-         must not burn compiler registers ]]
-
     cursor = ui.cursor
     frame = ui.frame
     inside = ui.inside
     logo = ui.logo
-    juju_text = ui.juju_text
+    sleepless_text = ui.sleepless_text
     build_text = ui.build_text
     right_side = ui.right_side
     right_side_cover = ui.right_side_cover
@@ -1285,8 +1286,6 @@ do
     drag_frame = ui.drag_frame
     drag_inside = ui.drag_inside
     drag_logo = ui.drag_logo
-
-    -- > ( keybinds )
 
     local keybind_data = {
         [1] = {
@@ -1322,8 +1321,6 @@ do
         on_keybind_change:Fire(self, element, activated)
     end
 
-    -- > ( keybinds list )
-
     local list_frame = drawing_proxy["new"]("Image", {
         ["Active"] = menu["touch_only"],
         ["Position"] = udim2_new(0, 15, 0, get_viewport_size_cached()["Y"]/2 - 10),
@@ -1338,9 +1335,6 @@ do
 
     hud_frames["keybinds_position"] = list_frame
 
-    -- > keep the keybind hud on screen when the resolution changes: slide it by
-    -- the same delta the viewport moved, then clamp inside the new bounds
-
     local last_hud_viewport = get_viewport_size_cached()
 
     create_connection(camera:GetPropertyChangedSignal("ViewportSize"), function()
@@ -1353,9 +1347,6 @@ do
             return
         end
 
-        -- > the proxy stores the UDim2 in .position; reading ["Position"] returns
-        -- the underlying Drawing's Vector2, whose X/Y are plain numbers
-
         local position = list_frame["position"]
 
         if type(position) ~= "table" then
@@ -1366,7 +1357,6 @@ do
         local new_y = clamp(position["Y"]["Offset"] + delta_y / 2, 5, math_max(5, new_viewport["Y"] - 40))
 
         list_frame["Position"] = udim2_new(0, floor(new_x), 0, floor(new_y))
-        flags["keybinds_position"] = {floor(new_x), floor(new_y)}
     end)
 
     local list_shadow = drawing_proxy["new"]("Image", {
@@ -1464,7 +1454,7 @@ do
     menu["get_active_binds"] = LPH_NO_VIRTUALIZE(function()
         return active_binds
     end)
-    
+
     local create_hover_connection = nil
 
     menu["hide_bind"] = function(keybind, just_visual)
@@ -1570,7 +1560,7 @@ do
 
     function menu:load_theme(theme)
         if theme then
-            local path = "juju_bigworm/themes/"..theme..".th"
+            local path = "sleepless/themes/"..theme..".th"
             if isfile(path) then
                 local s, data = pcall(function()
                     return http_service:JSONDecode(readfile(path))
@@ -1746,7 +1736,6 @@ do
                 ["ZIndex"] = 3
             })
 
-
             local text_bounds = value_text["TextBounds"]["X"]
             local x_size = text_bounds + keybind_text["TextBounds"]["X"] + 18
 
@@ -1906,8 +1895,6 @@ do
         end
     end)
 
-    -- > ( elements )
-
     show_tooltip = function() end
     hide_tooltip = function() end
 
@@ -1916,8 +1903,6 @@ do
 
     local item = {}
     item["__index"] = item
-
-    -- > ( inputs )
 
     local moving = nil
 
@@ -1946,7 +1931,7 @@ do
 
 local create_click_connection = function(new_handle, object, callback)
         if new_handle == nil or object == nil then
-            return 
+            return
         end
 
         local handle = click_connections[new_handle]
@@ -1956,8 +1941,7 @@ local create_click_connection = function(new_handle, object, callback)
             handle = click_connections[new_handle]
         end
 
-
-        local callbacks = handle[object] 
+        local callbacks = handle[object]
         if not callbacks then
             handle[object] = {
                 callback
@@ -2034,9 +2018,6 @@ local create_click_connection = function(new_handle, object, callback)
         local border = settings["border"]
         for _, element in settings["elements"] do
             for drawing_name, drawing in element["drawings"] do
-                -- > same explicit targeting as pop_menu: the checkmark mirrors
-                -- > the live flag, nil flags can no longer pick a wrong branch
-
                 local target
 
                 if drawing_name == "slider_fill" or drawing_name == "slider_line" then
@@ -2104,7 +2085,7 @@ local create_click_connection = function(new_handle, object, callback)
 
         if menu["saved"] then
             menu["saved"] = false
-            writefile("juju_bigworm/data.dat", http_service:JSONEncode({
+            writefile("sleepless/data.dat", http_service:JSONEncode({
                 ["notifications"] = do_notifications,
                 ["favorites"] = menu["favorites"],
                 ["theme"] = menu["theme"],
@@ -2155,7 +2136,6 @@ local create_click_connection = function(new_handle, object, callback)
         tween(search_inside, hide_transparency, circular, out, 0.15)
         tween(search_text, hide_transparency, circular, out, 0.15)
 
-
         delay(0.15, function()
             if not searching then
                 search_border["Visible"] = false
@@ -2163,7 +2143,7 @@ local create_click_connection = function(new_handle, object, callback)
         end)
     end
 
-    local start_typing = LPH_JIT_MAX(function(label, limit, callback, numbers, allow_enter, allow_all, only_on_enter) -- > LOL dont ask im too lazy to rewrite this >->
+    local start_typing = LPH_JIT_MAX(function(label, limit, callback, numbers, allow_enter, allow_all, only_on_enter)
         if active_typing then
             stop_typing()
             return
@@ -2965,7 +2945,7 @@ local create_click_connection = function(new_handle, object, callback)
                     active["favorited"] = true
                     active["parent"]:add_icon(active["drawings"]["text"]["Text"], star)
 
-                    writefile("juju_bigworm/data.dat", http_service:JSONEncode({
+                    writefile("sleepless/data.dat", http_service:JSONEncode({
                         ["notifications"] = do_notifications,
                         ["favorites"] = menu["favorites"],
                         ["theme"] = menu["theme"],
@@ -2990,7 +2970,7 @@ local create_click_connection = function(new_handle, object, callback)
                     active["parent"]:remove_icon(active["drawings"]["text"]["Text"], star)
                     menu["saved"] = true
 
-                    writefile("juju_bigworm/data.dat", http_service:JSONEncode({
+                    writefile("sleepless/data.dat", http_service:JSONEncode({
                         ["notifications"] = do_notifications,
                         ["favorites"] = menu["favorites"],
                         ["theme"] = menu["theme"],
@@ -3410,7 +3390,6 @@ local create_click_connection = function(new_handle, object, callback)
             position+=vector2_new(0, y_overlap + 5)
         end
 
-
         colorpicker_border["Visible"] = true
         colorpicker_border["Position"] = udim2_new(0, x_position, 0, position["Y"] - 5)
 
@@ -3747,8 +3726,6 @@ local create_click_connection = function(new_handle, object, callback)
     local last_hover_tick = 0
 
     local handle_hover = LPH_JIT_MAX(function()
-        -- > a finger has no hover state and no cursor
-
         if touch_position then
             return
         end
@@ -4012,7 +3989,7 @@ local create_click_connection = function(new_handle, object, callback)
         tween(frame, transparency, exponential, out, 0.18)
         tween(inside, transparency, exponential, out, 0.18)
         tween(logo, transparency, exponential, out, 0.18)
-        tween(juju_text, transparency, exponential, out, 0.18)
+        tween(sleepless_text, transparency, exponential, out, 0.18)
         tween(build_text, transparency, exponential, out, 0.18)
         tween(right_side, transparency, exponential, out, 0.18)
         tween(right_side_divider, transparency, exponential, out, 0.18)
@@ -4051,24 +4028,11 @@ local create_click_connection = function(new_handle, object, callback)
 
                         for _, element in section["elements"] do
                             for drawing_name, drawing in element["drawings"] do
-                                -- > explicit per-drawing targets instead of one
-                                -- > and/or chain: the old single expression flipped
-                                -- > meaning with menu_open through the shadowed
-                                -- > half_transparency local, so any element whose
-                                -- > flag lookup misfired silently took the wrong
-                                -- > branch and its checkmark stayed hidden after a
-                                -- > close/reopen. every target is now derived from
-                                -- > the live state and nil-safe
-
                                 local target
 
                                 if drawing_name == "slider_fill" or drawing_name == "slider_line" then
                                     target = half_transparency
                                 elseif drawing_name == "checkmark" then
-                                    -- > the checkmark must always mirror the LIVE
-                                    -- > flag on reopen, never whatever transparency
-                                    -- > it kept from the previous close
-
                                     local toggle_flag = element["toggle_flag"]
                                     target = (toggle_flag and flags[toggle_flag]) and half_transparency or hide_transparency
                                 elseif drawing_name == "colorpicker_transparency" then
@@ -4107,10 +4071,6 @@ local create_click_connection = function(new_handle, object, callback)
         end
     end)
 
-    -- > ( touch devices )
-    -- no hardware keyboard there, so typing goes through a hidden textbox that
-    -- brings up the on-screen keyboard
-
     if menu["touch_only"] then
         menu["touch_box"] = create_instance("TextBox", {
             ["Position"] = udim2_new(0, 0, 0, -100),
@@ -4121,8 +4081,6 @@ local create_click_connection = function(new_handle, object, callback)
         })
 
         create_connection(menu["touch_box"]["FocusLost"], function(enter_pressed)
-            -- > a tap elsewhere is handled by the click itself, so wait it out
-
             delay(0.1, function()
                 if menu["touch_typing"] and not menu["touch_box"]:IsFocused() then
                     menu["touch_submit"](enter_pressed)
@@ -4131,18 +4089,10 @@ local create_click_connection = function(new_handle, object, callback)
         end)
     end
 
-    -- > ( pointer )
-    -- fingers are read here instead of through a bound action: a bound action
-    -- swallows every touch on the screen, which froze the camera and thumbstick.
-    -- the menu's own frames are Active, so only touches on them are blocked
-
     do
         local active_touch = nil
         local mouse_movement = Enum["UserInputType"]["MouseMovement"]
         local touch = Enum["UserInputType"]["Touch"]
-
-        -- > input positions and AbsolutePosition share one origin, so this
-        -- > holds with any topbar height or screen notch
 
         local update_touch = LPH_NO_VIRTUALIZE(function(input)
             local origin = menu["gui"]["AbsolutePosition"]
@@ -4177,8 +4127,6 @@ local create_click_connection = function(new_handle, object, callback)
 
             active_touch = nil
             handle_click(nil, Enum["UserInputState"]["End"], input)
-
-            -- > take focus once the finger is up, the tap itself would drop it
 
             if menu["touch_typing"] and not menu["touch_box"]:IsFocused() then
                 delay(0, function()
@@ -4233,13 +4181,9 @@ local create_click_connection = function(new_handle, object, callback)
         end
     end))
 
-    -- > ( other )
-
     menu.is_menu_open = LPH_NO_VIRTUALIZE(function()
         return menu_open
     end)
-
-
 
     set_active_tab = function(tab)
         actives["old_tab"] = actives["tab"]
@@ -4290,7 +4234,7 @@ local create_click_connection = function(new_handle, object, callback)
         local current_y_offset = menu["initial_base_offset"]
         local ordered_groups = menu["ordered_groups"]
         local num_groups = #ordered_groups
-    
+
         for i = 1, num_groups do
             local group = ordered_groups[i]
             local should_be_visible = group["is_visible"]
@@ -4298,12 +4242,12 @@ local create_click_connection = function(new_handle, object, callback)
             local group_line = group["line"]
             local ordered_tabs = group["ordered_tabs"]
             local num_tabs = #ordered_tabs
-    
+
             group["initial_offset"] = current_y_offset
-    
+
             if group_text then group_text["Visible"] = should_be_visible end
             if group_line then group_line["Visible"] = should_be_visible end
-    
+
             for tab_index = 1, num_tabs do
                 local tab = ordered_tabs[tab_index]
                 local tab_text = tab["text"]
@@ -4311,7 +4255,7 @@ local create_click_connection = function(new_handle, object, callback)
                 if tab_text then tab_text["Visible"] = should_be_visible end
                 if tab_text_frame then tab_text_frame["Visible"] = should_be_visible end
             end
-    
+
             if should_be_visible then
                 if group_text then
                     group_text["Position"] = udim2_new(0, 15, 0, current_y_offset)
@@ -4319,7 +4263,7 @@ local create_click_connection = function(new_handle, object, callback)
                 if group_line then
                     group_line["Position"] = udim2_new(0, 15, 0, current_y_offset + 15)
                 end
-    
+
                 local base_tab_y = current_y_offset + 20
                 for tab_index = 1, num_tabs do
                     local tab = ordered_tabs[tab_index]
@@ -4327,7 +4271,7 @@ local create_click_connection = function(new_handle, object, callback)
                     local tab_text_frame = tab["text_frame"]
                     local new_tab_y = base_tab_y + (tab_index-1)*tab_vertical_step
                     local new_tab_position = udim2_new(0, 15, 0, new_tab_y)
-                    
+
                     tab["position"] = new_tab_position
                     if tab_text then
                         tab_text["Position"] = actives["tab"] == tab and udim2_new(0, 20, 0, new_tab_y) or new_tab_position
@@ -4347,17 +4291,17 @@ local create_click_connection = function(new_handle, object, callback)
         drag_frame["Size"] = size
         frame["Size"] = size
     end
-    
+
     local group = {}
     group["__index"] = group
-    
+
     function menu.create_group(name)
         local new_tabs = {}
         local ordered_tabs = {}
         local initial_offset
         local ordered_groups = menu["ordered_groups"]
         local num_groups = #ordered_groups
-    
+
         if num_groups > 0 then
             local previous_group = nil
             for i = num_groups, 1, -1 do
@@ -4367,7 +4311,7 @@ local create_click_connection = function(new_handle, object, callback)
                     break
                 end
             end
-    
+
             if previous_group then
                 initial_offset = previous_group["initial_offset"] + previous_group["current_height"]
             else
@@ -4376,7 +4320,7 @@ local create_click_connection = function(new_handle, object, callback)
         else
             initial_offset = menu["initial_base_offset"]
         end
-    
+
         local new_group = setmetatable({
             ["tabs"] = new_tabs,
             ["ordered_tabs"] = ordered_tabs,
@@ -4404,20 +4348,20 @@ local create_click_connection = function(new_handle, object, callback)
                 ["Visible"] = true,
             })
         }, group)
-    
+
         menu["groups"][name] = new_group
         ordered_groups[#ordered_groups+1] = new_group
-    
+
         return new_group
     end
-    
+
     function group:create_tab(name)
         local group_initial_offset = self["initial_offset"]
         local ordered_tabs = self["ordered_tabs"]
         local index = #ordered_tabs + 1
         local position = udim2_new(0, 15, 0, group_initial_offset + 20 + (index-1)*tab_vertical_step)
         local is_group_visible = self["is_visible"]
-    
+
         local new_tab = {
             ["text"] = drawing_proxy["new"]("Text", {
                 ["Color"] = menu["colors"]["inactive_text"],
@@ -4442,7 +4386,6 @@ local create_click_connection = function(new_handle, object, callback)
             ["name"] = name
         }
 
-
         new_tab["destroy"] = function(self)
             if not self or not self["text"] then
                 error("attempt to destroy nil tab")
@@ -4457,8 +4400,20 @@ local create_click_connection = function(new_handle, object, callback)
             self["group"]:remove_tab(name)
         end
 
+        new_tab["Destroy"] = new_tab["destroy"]
+
+        new_tab["create_section"] = function(self, name, side, size, y_position)
+            return self["group"]:create_section(self["name"], name, side, size, y_position)
+        end
+
+        new_tab["CreateSection"] = new_tab["create_section"]
+
+        new_tab["CreatePanelSection"] = function(self, name, side, favorites)
+            return self["group"]:create_panel_section(self["name"], name, side, favorites)
+        end
+
         local text = new_tab["text"]
-    
+
         local text_frame = drawing_proxy["new"]("Square", {
             ["Parent"] = inside,
             ["Position"] = position,
@@ -4468,12 +4423,12 @@ local create_click_connection = function(new_handle, object, callback)
             ["Visible"] = is_group_visible,
         })
         new_tab["text_frame"] = text_frame
-    
+
         self["tabs"][name] = new_tab
         ordered_tabs[#ordered_tabs+1] = new_tab
-    
+
         self["current_height"] = group_header_height + #ordered_tabs * tab_vertical_step
-    
+
         create_click_connection(text_frame, text_frame, function()
             if actives["tab"] ~= new_tab then
                 set_active_tab(new_tab)
@@ -4488,22 +4443,25 @@ local create_click_connection = function(new_handle, object, callback)
                 tween(text, {["Color"] = menu["colors"]["inactive_text"]}, circular, out, 0.17)
             end
         end)
-    
+
         if actives["tab"] == nil then
             set_active_tab(new_tab)
         end
-    
+
         if is_group_visible then
             menu.update_layout()
         end
-    
+
         return new_tab
     end
-    
+
+    group["CreateTab"] = group["create_tab"]
+    group["AddTab"] = group["create_tab"]
+
     function group:remove_tab(name)
         local tab_to_remove = self["tabs"][name]
         if not tab_to_remove then return end
-    
+
         local remove_index = nil
         local ordered_tabs = self["ordered_tabs"]
         local num_tabs = #ordered_tabs
@@ -4514,13 +4472,13 @@ local create_click_connection = function(new_handle, object, callback)
                 break
             end
         end
-    
+
         if not remove_index then return end
-    
+
         local text_obj = tab_to_remove["text"]
         local text_frame_obj = tab_to_remove["text_frame"]
         local frame_obj = tab_to_remove["frame"]
-    
+
         if text_obj then
             text_obj["Visible"] = false
             text_obj["Parent"] = nil
@@ -4533,40 +4491,40 @@ local create_click_connection = function(new_handle, object, callback)
             frame_obj["Visible"] = false
             frame_obj["Parent"] = nil
         end
-    
+
         if actives["tab"] == tab_to_remove then
             actives["tab"] = nil
         end
-    
+
         self["tabs"][name] = nil
         remove(ordered_tabs, remove_index)
-    
+
         self["current_height"] = group_header_height + #ordered_tabs * tab_vertical_step
-    
+
         if self["is_visible"] then
              menu.update_layout()
         end
     end
-    
+
     function group:hide()
         if not self["is_visible"] then return end
         self["is_visible"] = false
         menu.update_layout()
     end
-    
+
     function group:show()
         if self["is_visible"] then return end
         self["is_visible"] = true
         menu.update_layout()
     end
-    
+
     local section = {}
     section["__index"] = section
-    
+
     function group:create_section(tab_name, name, side, size, y_position)
         local tab = self["tabs"][tab_name]
         if not tab then return nil end
-    
+
         local new_section = setmetatable({
             ["tab"] = tab,
             ["name"] = name,
@@ -4575,10 +4533,10 @@ local create_click_connection = function(new_handle, object, callback)
             ["total_y_size"] = 10,
             ["elements"] = {}
         }, section)
-    
+
         local tab_frame = tab["frame"]
         local y_position = y_position or 0
-    
+
         local section_border = drawing_proxy["new"]("Image", {
             ["Parent"] = tab_frame,
             ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, y_position, y_position ~= 0 and 10 or 0),
@@ -4641,26 +4599,26 @@ local create_click_connection = function(new_handle, object, callback)
             ["Filled"] = true,
             ["Visible"] = true,
         })
-    
+
         new_section["border"] = section_border
         new_section["line_two"] = section_line_two
         new_section["inside"] = section_inside
         new_section["label"] = section_label
         new_section["line"] = section_line
         new_section["holder"] = element_holder
-    
+
         tab["sections"][name] = new_section
-    
+
         return new_section
     end
-    
+
     local panel_section = {}
     panel_section["__index"] = panel_section
-    
+
     function group:create_panel_section(tab_name, name, side, favorites)
         local tab = self["tabs"][tab_name]
         if not tab then return nil end
-    
+
         local new_section = setmetatable({
             ["tab"] = tab,
             ["name"] = name,
@@ -4671,9 +4629,9 @@ local create_click_connection = function(new_handle, object, callback)
             ["on_selection_change"] = signal["new"](),
             ["favorites"] = favorites
         }, panel_section)
-    
+
         local tab_frame = tab["frame"]
-    
+
         local section_border = drawing_proxy["new"]("Image", {
             ["Parent"] = tab_frame,
             ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, 0),
@@ -4774,7 +4732,7 @@ local create_click_connection = function(new_handle, object, callback)
             ["Transparency"] = 1,
             ["Visible"] = true,
         })
-    
+
         new_section["border"] = section_border
         new_section["line_two"] = section_line_two
         new_section["inside"] = section_inside
@@ -4786,9 +4744,9 @@ local create_click_connection = function(new_handle, object, callback)
         new_section["search_inside"] = search_inside
         new_section["search_text"] = search_text
         new_section["search_image"] = search_image
-    
+
         tab["sections"][name] = new_section
-    
+
         create_hover_connection(element_holder, search_border, function()
             if not actives["panel"] then
                 tween(search_border, {Color = menu["colors"]["highlighted"]}, circular, out, 0.15)
@@ -4798,25 +4756,23 @@ local create_click_connection = function(new_handle, object, callback)
                 tween(search_border, {Color = menu["colors"]["border"]}, circular, out, 0.15)
             end
         end)
-    
+
         create_click_connection(element_holder, search_border, function()
             start_panel_search(new_section)
         end)
-    
+
         create_scroll_connection(section_border, section_border, function(is_up)
             local old_scroll_index = new_section["scroll_index"]
             new_section["scroll_index"] = clamp(old_scroll_index + (is_up and -1 or 1), 1, 1 + clamp(#new_section["elements"] - 13, 0, 1000))
             new_section:update_position()
         end)
-    
+
         return new_section
     end
-
 
     function panel_section:add_item(info)
         local new_item = setmetatable({
             ["drawings"] = {},
-            ["color"] = color,
             ["name"] = info["text"],
             ["parent"] = self["name"],
             ["icons"] = {}
@@ -4854,7 +4810,6 @@ local create_click_connection = function(new_handle, object, callback)
             ["ZIndex"] = 3,
             ["Position"] = udim2_new(0, 5, 0, 3),
         })
-
 
         new_item["drawings"]["border"] = border
         new_item["drawings"]["inside"] = inside
@@ -5081,7 +5036,7 @@ local create_click_connection = function(new_handle, object, callback)
         for i = 1, #icons do
             local icon_data = icons[i]
             if icon_data[1] == icon then
-                has_icon = true                
+                has_icon = true
                 break
             end
         end
@@ -5095,7 +5050,7 @@ local create_click_connection = function(new_handle, object, callback)
             if icon_data[1] == icon then
                 local name = icon_data[2]
                 remove(icons, i)
-                drawings[name]:Destroy() 
+                drawings[name]:Destroy()
                 drawings[name] = nil
                 break
             else
@@ -5189,7 +5144,6 @@ local create_click_connection = function(new_handle, object, callback)
             end
         end
     end
-
 
     function element.new(info, elements)
         local position = info["position"]
@@ -6273,8 +6227,8 @@ local create_click_connection = function(new_handle, object, callback)
     end
 
     function section:destroy()
-        if not self["border"] then 
-            return 
+        if not self["border"] then
+            return
         end
         for _, element in self["elements"] do
             element:remove()
@@ -6288,6 +6242,350 @@ local create_click_connection = function(new_handle, object, callback)
         end
     end
 
+    function section:CreateToggle(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            toggle = {
+                flag = props["Flag"],
+                default = props["Default"]
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+
+        el["OnChanged"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["Set"] = function(self, value) self:set_toggle(value) end
+        el["Get"] = function(self) return props["Flag"] and flags[props["Flag"]] end
+
+        create_connection(el["on_toggle_change"], function(value)
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        return el
+    end
+
+    function section:CreateSlider(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            slider = {
+                min = props["Min"] or 0,
+                max = props["Max"] or 100,
+                default = props["Default"],
+                min_text = props["MinText"],
+                max_text = props["MaxText"],
+                prefix = props["Prefix"],
+                suffix = props["Suffix"],
+                decimals = props["Decimals"],
+                flag = props["Flag"]
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+
+        el["OnChanged"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["Set"] = function(self, value) self:set_slider(value) end
+        el["Get"] = function(self) return props["Flag"] and flags[props["Flag"]] end
+
+        create_connection(el["on_slider_change"], function(value)
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        return el
+    end
+
+    function section:CreateDropdown(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            dropdown = {
+                flag = props["Flag"],
+                options = props["Options"] or {},
+                default = props["Default"],
+                multi = props["Multi"],
+                requires_one = props["RequiresOne"]
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+
+        el["OnChanged"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["Set"] = function(self, value) self:set_dropdown(value) end
+        el["Get"] = function(self) return props["Flag"] and flags[props["Flag"]] end
+
+        create_connection(el["on_dropdown_change"], function(value)
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        return el
+    end
+
+    function section:CreateMultiDropdown(props)
+        props = props or {}
+        props["Multi"] = true
+        return self:CreateDropdown(props)
+    end
+
+    function section:CreateColorpicker(props)
+        props = props or {}
+
+        local transparency_flag = props["TransparencyFlag"] or (props["Flag"] and props["Flag"].."_transparency")
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            colorpicker = {
+                default_color = props["Default"] or props["DefaultColor"],
+                default_transparency = props["Transparency"] or props["DefaultTransparency"] or 0,
+                color_flag = props["Flag"],
+                transparency_flag = transparency_flag
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+        el["transparency_callbacks"] = {}
+
+        el["OnChanged"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["OnTransparencyChanged"] = function(self, callback)
+            local callbacks = rawget(self, "transparency_callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["Set"] = function(self, value) self:set_colorpicker(value) end
+        el["Get"] = function(self) return props["Flag"] and flags[props["Flag"]] end
+        el["SetTransparency"] = function(self, value) self:set_colorpicker_transparency(value) end
+
+        create_connection(el["on_color_change"], function(value)
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        create_connection(el["on_transparency_change"], function(value)
+            local callbacks = rawget(el, "transparency_callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        if transparency_flag then
+            Library.Elements[transparency_flag] = el
+        end
+
+        return el
+    end
+
+    function section:CreateButton(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            button = {
+                confirmation = props["Confirmation"]
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+
+        el["OnClick"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["OnChanged"] = el["OnClick"]
+
+        create_connection(el["on_clicked"], function()
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i])
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        return el
+    end
+
+    function section:CreateKeybind(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            keybind = {
+                flag = props["Flag"],
+                default = props["Default"]
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+        el["press_callbacks"] = {}
+
+        el["OnChanged"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["OnPressed"] = function(self, callback)
+            local callbacks = rawget(self, "press_callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["Set"] = function(self, value) self:set_key(value) end
+        el["Get"] = function(self) return props["Flag"] and flags[props["Flag"]] end
+
+        create_connection(el["on_key_change"], function(value)
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        create_connection(el["on_key_press"], function()
+            local callbacks = rawget(el, "press_callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i])
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        return el
+    end
+
+    function section:CreateTextbox(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            textbox = {
+                flag = props["Flag"],
+                default = props["Default"]
+            }
+        }, props["Fake"])
+
+        el["callbacks"] = {}
+
+        el["OnChanged"] = function(self, callback)
+            local callbacks = rawget(self, "callbacks")
+            callbacks[#callbacks + 1] = callback
+            return self
+        end
+
+        el["Set"] = function(self, value) self:set_textbox(value) end
+        el["Get"] = function(self) return props["Flag"] and flags[props["Flag"]] end
+
+        create_connection(el["on_textbox_change"], function(value)
+            local callbacks = rawget(el, "callbacks")
+            for i = 1, #callbacks do
+                spawn(callbacks[i], value)
+            end
+        end)
+
+        if props["Flag"] then
+            Library.Elements[props["Flag"]] = el
+        end
+
+        return el
+    end
+
+    function section:CreateInfo(props)
+        props = props or {}
+
+        local el = self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {
+            info = {}
+        }, props["Fake"])
+
+        el["Set"] = function(self, value) self:set_info("Text", value) end
+        el["SetValue"] = el["Set"]
+
+        if props["Value"] then
+            el:set_info("Text", props["Value"])
+        end
+
+        return el
+    end
+
+    function section:CreateLabel(props)
+        props = props or {}
+        return self:create_element({
+            name = props["Text"],
+            tip = props["Tooltip"]
+        }, {}, props["Fake"])
+    end
 
     local notification_types = {
         [1] = {
@@ -6330,7 +6628,7 @@ local create_click_connection = function(new_handle, object, callback)
 
         local notification = {}
         notification["__index"] = notification
-        
+
         menu["new_notification"] = function(text, type, time, data)
             if do_notifications then
                 local color = typeof(time) == "Color3" and time or (type == 1 and colors["success"]) or (type == 2 and colors["alert"]) or (type == 3 and colors["error"]) or colors["accent"]
@@ -6446,10 +6744,7 @@ local create_click_connection = function(new_handle, object, callback)
         end
     end
 
-
-
     do
-
         keybind_section = setmetatable({
             ["name"] = name,
             ["side"] = side,
@@ -6486,7 +6781,6 @@ local create_click_connection = function(new_handle, object, callback)
                             local drawings = element["drawings"]
                             local checkmark = drawings["checkmark"]
                             local slider_fill = drawings["slider_fill"]
-                            local slider_text = drawings["slider_text"]
 
                             local icons = element["icons"]
 
@@ -6545,19 +6839,16 @@ local create_click_connection = function(new_handle, object, callback)
             end
         end)
 
-
-
         menu.get_theme_list = function()
             local list = {}
 
-            local files = listfiles("juju_bigworm/themes")
+            local files = listfiles("sleepless/themes")
             for _, file in files do
                 list[#list+1] = file:match("([^/\\]+)%.th$")
             end
 
             return list
         end
-
 
         local settings_section = setmetatable({
             ["total_y_size"] = 10,
@@ -6598,8 +6889,6 @@ local create_click_connection = function(new_handle, object, callback)
         })
 
         menu["settings"][{["name"] = "settings"}] = settings_section
-
-
 
         do
             local menu_keybind = settings_section:create_element({
@@ -6652,24 +6941,138 @@ local create_click_connection = function(new_handle, object, callback)
                 do_notifications = bool
                 menu["saved"] = true
             end)
-            
+
             create_connection(menu_references["hide_on_load"]["on_toggle_change"], function(bool)
                 menu["hide_on_load"] = bool
                 menu["saved"] = true
             end)
 
             create_connection(settings_section:create_element({
-                ["name"] = "unload juju",
+                ["name"] = "unload sleepless",
             }, {
                 ["button"] = {
                     ["confirmation"] = true
                 },
             })["on_clicked"], function()
-                getgenv()["_JUJU"]()
-
+                getgenv()["_SLEEPLESS"]()
             end)
         end
 
+        do
+            menu_references["config_name"] = settings_section:create_element({
+                ["name"] = "config name",
+            }, {
+                ["textbox"] = {
+                    ["flag"] = "!config_name"
+                }
+            })
+
+            create_connection(settings_section:create_element({
+                ["name"] = "save config",
+            }, {
+                ["button"] = {}
+            })["on_clicked"], function()
+                local name = flags["!config_name"]
+
+                if not name or name == "" then
+                    menu["new_notification"]("empty config name", 3)
+                    return
+                end
+
+                if Library:SaveConfig(name) then
+                    menu["new_notification"]("saved config "..name, 1)
+                else
+                    menu["new_notification"]("failed to save config", 3)
+                end
+            end)
+
+            menu_references["configs"] = settings_section:create_element({
+                ["name"] = "configs",
+            }, {
+                ["dropdown"] = {
+                    ["options"] = Library:GetConfigs(),
+                    ["flag"] = "!configs"
+                }
+            })
+
+            window.ConfigLists[#window.ConfigLists + 1] = menu_references["configs"]
+
+            create_connection(settings_section:create_element({
+                ["name"] = "load config",
+            }, {
+                ["button"] = {}
+            })["on_clicked"], function()
+                local name = flags["!configs"] and flags["!configs"][1]
+
+                if not name then
+                    menu["new_notification"]("no config selected", 3)
+                    return
+                end
+
+                if Library:LoadConfig(name) then
+                    menu["new_notification"]("loaded config "..name, 1)
+                else
+                    menu["new_notification"]("failed to load config", 3)
+                end
+            end)
+
+            create_connection(settings_section:create_element({
+                ["name"] = "delete config",
+            }, {
+                ["button"] = {
+                    ["confirmation"] = true
+                }
+            })["on_clicked"], function()
+                local name = flags["!configs"] and flags["!configs"][1]
+
+                if not name then
+                    menu["new_notification"]("no config selected", 3)
+                    return
+                end
+
+                if Library:DeleteConfig(name) then
+                    menu["new_notification"]("deleted config "..name, 1)
+                else
+                    menu["new_notification"]("failed to delete config", 3)
+                end
+            end)
+
+            create_connection(settings_section:create_element({
+                ["name"] = "refresh configs",
+            }, {
+                ["button"] = {}
+            })["on_clicked"], function()
+                Library:RefreshConfigs()
+            end)
+
+            menu_references["auto_load"] = settings_section:create_element({
+                ["name"] = "auto load",
+            }, {
+                ["toggle"] = {
+                    ["default"] = false,
+                    ["flag"] = "!auto_load"
+                }
+            })
+
+            create_connection(menu_references["auto_load"]["on_toggle_change"], function(bool)
+                if bool then
+                    local name = flags["!config_name"]
+
+                    if not name or name == "" then
+                        name = flags["!configs"] and flags["!configs"][1]
+                    end
+
+                    if name and name ~= "" then
+                        Library:SetAutoLoad(name)
+                    else
+                        menu["new_notification"]("no config to auto load", 3)
+                        menu_references["auto_load"]:set_toggle(false)
+                    end
+                else
+                    Library:ClearAutoLoad()
+                end
+            end)
+        end
 
         do
             theme_section = setmetatable({
@@ -6712,19 +7115,18 @@ local create_click_connection = function(new_handle, object, callback)
 
             menu["settings"][{["name"] = "theming"}] = theme_section
 
-
             create_connection(theme_section:create_element({
-                ["name"] = "juju color",
+                ["name"] = "sleepless color",
             }, {
                 ["colorpicker"] = {
-                    ["default_color"] = menu["colors"]["juju"],
+                    ["default_color"] = menu["colors"]["sleepless"],
                     ["default_transparency"] = 0,
-                    ["transparency_flag"] = "!juju_transparency",
-                    ["color_flag"] = "!juju_color"
+                    ["transparency_flag"] = "!sleepless_transparency",
+                    ["color_flag"] = "!sleepless_color"
                 }
             })["on_color_change"], function(color)
-                menu["colors"]["juju"] = color
-                juju_text["Color"] = color
+                menu["colors"]["sleepless"] = color
+                sleepless_text["Color"] = color
             end)
 
             create_connection(theme_section:create_element({
@@ -7125,7 +7527,10 @@ local create_click_connection = function(new_handle, object, callback)
                 menu["colors"]["active_text"] = color
                 search_text["Color"] = color
                 list_text["Color"] = color
-                actives["tab"]["text"]["Color"] = color
+
+                if actives["tab"] then
+                    actives["tab"]["text"]["Color"] = color
+                end
 
                 for name, group in menu["groups"] do
                     for name, tab in group["tabs"] do
@@ -7257,19 +7662,9 @@ local create_click_connection = function(new_handle, object, callback)
                 search_inside["Color"] = color
                 search_out["Color"] = color
                 keybind_inside["Color"] = color
-                search_inside["Color"] = color
                 colorpicker_inside["Color"] = color
-                right_side["Color"] = color
-                right_side_cover["Color"] = color
-                right_side_divider["Color"] = color
-                search_inside["Color"] = color
-                search_out["Color"] = color
                 dropdown_inside["Color"] = color
-                context_inside["Color"] = color
-                keybind_inside["Color"] = color
-                search_inside["Color"] = color
                 list_inside["Color"] = color
-                search_out["Color"] = color
                 drag_frame["Color"] = color
 
                 for _, drawings in list_drawings do
@@ -7457,7 +7852,7 @@ local create_click_connection = function(new_handle, object, callback)
                     return
                 end
 
-                local file = "juju_bigworm/themes/"..theme_name..".th"
+                local file = "sleepless/themes/"..theme_name..".th"
                 local data = {}
 
                 local elements = theme_section["elements"]
@@ -7503,10 +7898,8 @@ local create_click_connection = function(new_handle, object, callback)
                 end, function()
                     tween(themes_image, {Color = menu["colors"]["image"]}, circular, out, 0.15)
                 end)
-            else
             end
         end
-
 
         if frame ~= nil and settings_image ~= nil then
             create_click_connection(frame, settings_image, function()
@@ -7542,8 +7935,384 @@ local create_click_connection = function(new_handle, object, callback)
         end
     end
 
-    menu_open = false
-    pop_menu()
+    function window:Notify(text, type, time, data)
+        menu["new_notification"](text, type, time, data)
+        return self
+    end
+
+    function window:AddTabGroup(name)
+        return menu.create_group(name)
+    end
+
+    function window:CreateSection(tab, name, side, size, y_position)
+        return tab:create_section(name, side, size, y_position)
+    end
+
+    function window:Toggle()
+        pop_menu()
+        return self
+    end
+
+    function window:Show()
+        if not menu_open then
+            pop_menu()
+        end
+        return self
+    end
+
+    function window:Hide()
+        if menu_open then
+            pop_menu()
+        end
+        return self
+    end
+
+    function window:IsOpen()
+        return menu_open
+    end
+
+    function window:SetTitle(title)
+        self.Title = title
+        sleepless_text["Text"] = title
+        return self
+    end
+
+    function window:SetFooter(footer)
+        self.Footer = footer
+        build_text["Text"] = footer
+        return self
+    end
+
+    function window:SetAccent(color)
+        menu.set_accent_color(color)
+        return self
+    end
+
+    function window:RefreshConfigs()
+        local list = Library:GetConfigs()
+
+        for i = 1, #self.ConfigLists do
+            self.ConfigLists[i]:set_options(list)
+        end
+
+        return self
+    end
+
+    function window:Destroy()
+        if Library.CurrentWindow == self then
+            Library.CurrentWindow = nil
+        end
+
+        for i = 1, #Library.Windows do
+            if Library.Windows[i] == self then
+                remove(Library.Windows, i)
+                break
+            end
+        end
+
+        if getgenv()["_SLEEPLESS"] then
+            getgenv()["_SLEEPLESS"] = nil
+        end
+
+        for _, group in menu["groups"] do
+            for _, tab in group["tabs"] do
+                for _, section in tab["sections"] do
+                    local elements = section["elements"]
+                    for i = 1, #elements do
+                        local element = elements[i]
+
+                        if element["toggle_flag"] then
+                            element:set_toggle(false)
+                        end
+                    end
+                end
+            end
+        end
+
+        for _, settings in menu["settings"] do
+            local elements = settings["elements"]
+            for i = 1, #elements do
+                local element = elements[i]
+
+                if element["toggle_flag"] then
+                    element:set_toggle(false)
+                end
+            end
+        end
+
+        for i = 1, #connections do
+            connections[i]:Disconnect()
+        end
+
+        context_action_service:UnbindAction(context_action_click)
+        context_action_service:UnbindAction(context_action_typing)
+        context_action_service:UnbindCoreAction(context_action_typing_core)
+        context_action_service:UnbindAction(context_action_scroll)
+
+        user_input_service["MouseIconEnabled"] = true
+
+        for _, name in {"cursor", "frame", "inside", "logo", "sleepless_text", "build_text", "right_side", "right_side_cover", "right_side_divider", "search_image", "themes_image", "settings_image", "tab_line", "search_border", "search_inside", "search_out_border", "search_out", "search_text", "drag_frame", "drag_inside", "drag_logo", "arrow_image_data", "checkmark_image_data", "transparency_image_data", "button_image_data", "cog_image_data", "config_image_data", "show_tooltip", "hide_tooltip"} do
+            getgenv()[name] = nil
+        end
+
+        for proxy in drawn do
+            proxy:Destroy()
+        end
+
+        menu["gui"]:Destroy()
+
+        Library.Elements = {}
+
+        return self
+    end
+
+    Library.Windows[#Library.Windows + 1] = window
+    Library.CurrentWindow = window
+
+    getgenv()["_SLEEPLESS"] = function()
+        if Library.CurrentWindow == window then
+            pcall(window.Destroy, window)
+        end
+    end
+
+    local s, data = pcall(function()
+        return http_service:JSONDecode(readfile("sleepless/data.dat"))
+    end)
+
+    data = s and data or {}
+
+    menu["hide_on_load"] = data["hide_on_load"] or false
+    menu["theme"] = data["theme"] or ""
+    menu["favorites"] = data["favorites"] or {}
+
+    if menu_references["notifications"] then
+        menu_references["notifications"]:set_toggle(data["notifications"] ~= false)
+    end
+
+    if menu_references["hide_on_load"] then
+        menu_references["hide_on_load"]:set_toggle(menu["hide_on_load"])
+    end
+
+    if menu["theme"] ~= "" then
+        pcall(menu.load_theme, menu, menu["theme"])
+    end
+
+    local auto_load_name = Library:GetAutoLoad()
+
+    if auto_load_name and auto_load_name ~= "" then
+        Library:LoadConfig(auto_load_name)
+
+        if menu_references["auto_load"] then
+            menu_references["auto_load"]:set_toggle(true)
+        end
+    end
+
+    if menu["hide_on_load"] and config["AutoShow"] ~= true and not menu["touch_box"] then
+        pop_menu(true)
+    else
+        menu_open = false
+        pop_menu()
+    end
+
+    return window
 end
 
-return getgenv()["SLEEPLESS_LIB"]
+function Library:GetFlag(flag)
+    return self.Flags[flag]
+end
+
+function Library:SetFlag(flag, value)
+    self.Flags[flag] = value
+
+    local el = self.Elements[flag]
+
+    if el then
+        if rawget(el, "toggle_flag") == flag then
+            el:set_toggle(value)
+        elseif rawget(el, "slider_flag") == flag then
+            el:set_slider(value)
+        elseif rawget(el, "dropdown_flag") == flag then
+            el:set_dropdown(value)
+        elseif rawget(el, "color_flag") == flag then
+            el:set_colorpicker(value)
+        elseif rawget(el, "transparency_flag") == flag then
+            el:set_colorpicker_transparency(value)
+        elseif rawget(el, "textbox_flag") == flag then
+            el:set_textbox(value)
+        elseif rawget(el, "keybind_flag") == flag then
+            el:set_key(value)
+        end
+    end
+
+    return value
+end
+
+function Library:GetFlags()
+    return self.Flags
+end
+
+function Library:GetWindow()
+    return self.CurrentWindow
+end
+
+function Library:Notify(text, type, time, data)
+    if self.CurrentWindow then
+        self.CurrentWindow:Notify(text, type, time, data)
+    end
+end
+
+function Library:GetConfigs()
+    local list = {}
+
+    if isfolder(self.ConfigsFolder) then
+        local ok, files = pcall(listfiles, self.ConfigsFolder)
+
+        if ok and type(files) == "table" then
+            for _, file in files do
+                local name = file:match("([^/\\]+)%.txt$")
+
+                if name then
+                    list[#list + 1] = name
+                end
+            end
+        end
+    end
+
+    table.sort(list)
+
+    return list
+end
+
+function Library:SaveConfig(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    if not isfolder("sleepless") then
+        makefolder("sleepless")
+    end
+
+    if not isfolder(self.ConfigsFolder) then
+        makefolder(self.ConfigsFolder)
+    end
+
+    local data = {}
+
+    for flag in self.Elements do
+        if self.Flags[flag] ~= nil then
+            data[flag] = encode_value(self.Flags[flag])
+        end
+    end
+
+    local ok = pcall(writefile, self.ConfigsFolder .. "/" .. name .. ".txt", http_service:JSONEncode(data))
+
+    if ok then
+        self:RefreshConfigs()
+    end
+
+    return ok
+end
+
+function Library:LoadConfig(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    local path = self.ConfigsFolder .. "/" .. name .. ".txt"
+
+    if not isfile(path) then
+        return false
+    end
+
+    local ok, data = pcall(function()
+        return http_service:JSONDecode(readfile(path))
+    end)
+
+    if not ok or type(data) ~= "table" then
+        return false
+    end
+
+    for flag, value in data do
+        if self.Elements[flag] then
+            self:SetFlag(flag, decode_value(value))
+        end
+    end
+
+    return true
+end
+
+function Library:DeleteConfig(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    local path = self.ConfigsFolder .. "/" .. name .. ".txt"
+
+    if not isfile(path) then
+        return false
+    end
+
+    local ok = pcall(delfile, path)
+
+    if ok then
+        if self:GetAutoLoad() == name then
+            self:ClearAutoLoad()
+        end
+
+        self:RefreshConfigs()
+    end
+
+    return ok
+end
+
+function Library:SetAutoLoad(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    if not isfolder("sleepless") then
+        makefolder("sleepless")
+    end
+
+    return pcall(writefile, self.AutoLoadFile, name)
+end
+
+function Library:GetAutoLoad()
+    if not isfile(self.AutoLoadFile) then
+        return nil
+    end
+
+    local ok, content = pcall(readfile, self.AutoLoadFile)
+
+    if not ok or not content then
+        return nil
+    end
+
+    content = content:gsub("%s+$", "")
+
+    if content == "" then
+        return nil
+    end
+
+    return content
+end
+
+function Library:ClearAutoLoad()
+    if isfile(self.AutoLoadFile) then
+        pcall(delfile, self.AutoLoadFile)
+    end
+end
+
+function Library:RefreshConfigs()
+    for i = 1, #self.Windows do
+        pcall(self.Windows[i].RefreshConfigs, self.Windows[i])
+    end
+end
+
+function Library:Unload()
+    if self.CurrentWindow then
+        self.CurrentWindow:Destroy()
+    end
+end
+
+return Library
