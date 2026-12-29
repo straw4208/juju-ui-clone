@@ -378,6 +378,15 @@ function Library:CreateWindow(config)
                 ["blood.th"] = [[{"!sleepless_color":[255,210,210],"!logo_color":[255,70,70],"!error_color":[140,20,20],"!build_color":[255,120,120],"!image_color":[140,80,80],"!border_color":[30,14,14],"!alert_color":[80,20,20],"!cursor_color":[255,70,70],"!accent_color":[255,70,70],"!shadow_color":[220,60,60],"!success_color":[255,150,120],"!dark_text_color":[150,90,90],"!section_color":[18,6,6],"!active_text_color":[255,220,220],"!inactive_text_color":[130,80,80],"!keybind_text_color":[255,200,200],"!background_color":[10,2,2],"!active_border_color":[110,30,30],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
                 ["mint.th"] = [[{"!sleepless_color":[200,255,230],"!logo_color":[120,240,180],"!error_color":[40,120,90],"!build_color":[150,255,200],"!image_color":[90,150,120],"!border_color":[18,30,24],"!alert_color":[30,80,60],"!cursor_color":[120,240,180],"!accent_color":[120,240,180],"!shadow_color":[90,220,160],"!success_color":[120,255,180],"!dark_text_color":[90,150,120],"!section_color":[6,18,12],"!active_text_color":[220,255,235],"!inactive_text_color":[90,140,110],"!keybind_text_color":[190,255,220],"!background_color":[3,10,7],"!active_border_color":[40,110,80],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
                 ["void.th"] = [[{"!sleepless_color":[255,255,255],"!logo_color":[200,200,200],"!error_color":[60,60,60],"!build_color":[160,160,160],"!image_color":[110,110,110],"!border_color":[26,26,26],"!alert_color":[40,40,40],"!cursor_color":[200,200,200],"!accent_color":[200,200,200],"!shadow_color":[140,140,140],"!success_color":[200,200,200],"!dark_text_color":[120,120,120],"!section_color":[10,10,10],"!active_text_color":[240,240,240],"!inactive_text_color":[100,100,100],"!keybind_text_color":[220,220,220],"!background_color":[0,0,0],"!active_border_color":[70,70,70],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["ocean.th"] = [[{"!sleepless_color":[200,235,255],"!logo_color":[90,180,255],"!error_color":[40,80,150],"!build_color":[120,200,255],"!image_color":[80,130,180],"!border_color":[16,28,44],"!alert_color":[25,55,95],"!cursor_color":[90,180,255],"!accent_color":[90,180,255],"!shadow_color":[70,150,230],"!success_color":[90,220,200],"!dark_text_color":[90,130,170],"!section_color":[6,16,28],"!active_text_color":[210,235,255],"!inactive_text_color":[80,120,160],"!keybind_text_color":[190,225,255],"!background_color":[2,8,16],"!active_border_color":[30,80,130],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["sunset.th"] = [[{"!sleepless_color":[255,230,210],"!logo_color":[255,140,80],"!error_color":[150,60,40],"!build_color":[255,180,120],"!image_color":[190,120,90],"!border_color":[44,24,18],"!alert_color":[90,40,25],"!cursor_color":[255,140,80],"!accent_color":[255,140,80],"!shadow_color":[240,120,70],"!success_color":[255,190,90],"!dark_text_color":[190,130,100],"!section_color":[28,14,10],"!active_text_color":[255,225,205],"!inactive_text_color":[170,120,95],"!keybind_text_color":[255,210,180],"!background_color":[16,8,6],"!active_border_color":[140,70,40],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["forest.th"] = [[{"!sleepless_color":[210,255,215],"!logo_color":[110,220,120],"!error_color":[40,110,60],"!build_color":[140,240,150],"!image_color":[100,170,110],"!border_color":[18,40,24],"!alert_color":[25,70,40],"!cursor_color":[110,220,120],"!accent_color":[110,220,120],"!shadow_color":[90,210,110],"!success_color":[150,255,160],"!dark_text_color":[100,165,110],"!section_color":[8,22,12],"!active_text_color":[215,255,220],"!inactive_text_color":[95,150,105],"!keybind_text_color":[190,255,195],"!background_color":[4,12,6],"!active_border_color":[45,110,60],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["cyber.th"] = [[{"!sleepless_color":[200,255,250],"!logo_color":[0,255,220],"!error_color":[60,90,200],"!build_color":[0,220,200],"!image_color":[60,150,170],"!border_color":[18,26,40],"!alert_color":[20,50,90],"!cursor_color":[0,255,220],"!accent_color":[0,255,220],"!shadow_color":[0,200,200],"!success_color":[0,255,180],"!dark_text_color":[70,150,170],"!section_color":[8,10,20],"!active_text_color":[200,255,250],"!inactive_text_color":[80,130,150],"!keybind_text_color":[170,255,240],"!background_color":[4,4,10],"!active_border_color":[20,90,110],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["rose.th"] = [[{"!sleepless_color":[255,225,240],"!logo_color":[255,140,180],"!error_color":[140,40,80],"!build_color":[255,170,200],"!image_color":[180,110,140],"!border_color":[40,18,28],"!alert_color":[80,25,50],"!cursor_color":[255,140,180],"!accent_color":[255,140,180],"!shadow_color":[230,110,160],"!success_color":[255,170,200],"!dark_text_color":[175,110,140],"!section_color":[22,8,14],"!active_text_color":[255,220,235],"!inactive_text_color":[150,95,120],"!keybind_text_color":[255,200,225],"!background_color":[12,4,8],"!active_border_color":[120,50,80],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["amber.th"] = [[{"!sleepless_color":[255,245,210],"!logo_color":[255,190,60],"!error_color":[140,100,30],"!build_color":[255,210,120],"!image_color":[180,150,90],"!border_color":[40,32,14],"!alert_color":[80,60,20],"!cursor_color":[255,190,60],"!accent_color":[255,190,60],"!shadow_color":[230,175,60],"!success_color":[255,215,110],"!dark_text_color":[175,150,90],"!section_color":[22,17,6],"!active_text_color":[255,240,200],"!inactive_text_color":[150,130,80],"!keybind_text_color":[255,235,175],"!background_color":[12,9,2],"!active_border_color":[120,95,30],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["ice.th"] = [[{"!sleepless_color":[230,248,255],"!logo_color":[170,225,255],"!error_color":[60,110,160],"!build_color":[190,235,255],"!image_color":[120,170,200],"!border_color":[24,38,50],"!alert_color":[30,60,90],"!cursor_color":[170,225,255],"!accent_color":[170,225,255],"!shadow_color":[130,200,240],"!success_color":[170,240,255],"!dark_text_color":[120,165,195],"!section_color":[10,18,26],"!active_text_color":[225,245,255],"!inactive_text_color":[105,140,165],"!keybind_text_color":[210,240,255],"!background_color":[6,10,14],"!active_border_color":[55,90,120],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["moss.th"] = [[{"!sleepless_color":[235,245,215],"!logo_color":[160,190,90],"!error_color":[100,120,40],"!build_color":[190,220,110],"!image_color":[145,165,100],"!border_color":[30,36,16],"!alert_color":[60,70,25],"!cursor_color":[160,190,90],"!accent_color":[160,190,90],"!shadow_color":[150,180,80],"!success_color":[200,230,110],"!dark_text_color":[140,160,100],"!section_color":[16,20,8],"!active_text_color":[235,245,210],"!inactive_text_color":[125,140,95],"!keybind_text_color":[220,235,180],"!background_color":[8,10,4],"!active_border_color":[85,105,45],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
+                ["plum.th"] = [[{"!sleepless_color":[240,230,255],"!logo_color":[190,130,255],"!error_color":[110,60,170],"!build_color":[210,160,255],"!image_color":[155,125,190],"!border_color":[34,22,48],"!alert_color":[60,30,100],"!cursor_color":[190,130,255],"!accent_color":[190,130,255],"!shadow_color":[170,105,240],"!success_color":[210,150,255],"!dark_text_color":[150,120,185],"!section_color":[18,10,26],"!active_text_color":[235,220,255],"!inactive_text_color":[130,105,160],"!keybind_text_color":[225,205,255],"!background_color":[9,5,14],"!active_border_color":[90,55,130],"!sleepless_transparency":0,"!logo_transparency":0,"e!rror_transparency":0,"!build_transparency":0,"!image_transparency":0,"!border_transparency":0,"!alert_transparency":0,"!cursor_transparency":0,"!accent_transparency":0,"!shadow_transparency":0,"!success_transparency":0,"!dark_text_transparency":0,"!section_transparency":0,"!active_text_transparency":0,"!inactive_text_transparency":0,"!keybind_text_transparency":0,"!background_transparency":0,"!active_border_transparency":0}]],
             },
             ["data.dat"] = [[{"notifications":true,"theme":"","favorites":[]}]]
         }
@@ -447,7 +456,7 @@ function Library:CreateWindow(config)
             ["lines"] = "8;0,0,8,2,4;0,3,8,2,4;0,6,8,2,4",
             ["cog"] = "10;4,0,2,3,4;1,1,2,2,4;7,1,1,8,4;8,1,1,2,4;3,2,1,2,4;6,2,1,2,4;2,3,1,6,4;0,4,2,2,4;8,4,2,2,4;3,6,1,2,4;6,6,1,2,4;1,7,1,2,4;4,7,2,3,4;8,7,1,2,4",
             ["cursor"] = "24;2,0,2,1,1;1,1,1,18,2;2,1,2,17,4;4,1,1,1,2;4,2,1,16,4;5,2,1,1,3;5,3,1,14,4;6,3,1,1,3;6,4,1,11,4;7,4,1,1,3;7,5,1,10,4;8,5,1,1,3;8,6,1,9,4;9,6,1,1,3;9,7,1,8,4;10,7,1,1,3;10,8,1,7,4;11,8,1,1,3;11,9,1,6,4;12,9,1,1,3;12,10,1,5,4;13,10,1,1,3;13,11,1,4,4;14,11,1,1,1;14,12,1,2,4;15,12,1,1,1;15,13,1,1,2;14,14,1,1,2;6,15,1,1,2;5,17,1,1,2;2,18,1,1,4;3,18,1,1,3;4,18,1,1,2;2,19,1,1,1",
-            ["logo"] = "24;1,10,3,5,4;3,7,4,5,4;6,5,4,5,4;9,4,4,5,4;12,5,4,5,4;15,7,4,5,4;18,10,4,5,4;11,9,4,1,4;10,10,6,5,4;11,15,4,1,4;1,15,3,2,4;20,15,3,2,4;2,17,4,3,4;6,19,6,3,4;12,19,6,3,4;18,17,4,3,4;7,3,3,2,4;15,5,3,2,4",
+            ["logo"] = "24;2,11,3,5,4;4,9,4,5,4;7,7,4,5,4;10,6,4,5,4;13,7,4,5,4;16,9,4,5,4;19,11,3,5,4;11,11,4,1,4;10,12,6,5,4;11,17,4,1,4;2,16,3,2,4;20,16,3,2,4;3,18,4,3,4;7,20,10,3,4;17,18,4,3,4;7,4,3,2,4;15,4,3,2,4",
             ["search"] = "12;3,0,4,2,4;1,1,1,7,4;2,1,1,2,4;7,1,1,2,4;8,2,1,8,4;0,3,1,4,4;9,3,1,3,4;7,6,1,3,4;2,7,1,2,4;6,7,1,2,4;3,8,3,2,4;9,8,1,3,4;10,9,1,3,4;11,10,1,2,4",
             ["palette"] = "12;5,0,2,7,4;4,1,1,5,4;3,2,1,3,4;7,2,2,7,4;2,3,1,1,4;9,3,1,6,4;1,4,1,3,4;10,4,1,3,4;2,5,1,6,4;11,5,1,2,4;3,6,1,4,4;4,7,1,3,4;6,7,1,1,4;10,7,1,1,1;5,8,1,3,4;1,9,1,3,4;6,9,1,2,4;8,9,1,1,4;0,10,1,2,4;7,10,1,1,1",
             ["settings"] = "12;5,0,2,4,4;2,1,1,10,4;9,1,1,10,4;1,2,1,1,4;3,2,1,8,4;4,2,1,2,4;7,2,2,2,4;10,2,1,1,4;8,4,1,6,4;0,5,2,2,4;10,5,2,2,4;4,8,4,2,4;1,9,1,1,4;10,9,1,1,4;5,10,2,2,4",
@@ -1095,7 +1104,7 @@ function Library:CreateWindow(config)
         ["Data"] = "logo",
         ["Position"] = udim2_new(0, 15, 0, 15),
         ["Parent"] = ui.inside,
-        ["Size"] = udim2_new(0, 44, 0, 24),
+        ["Size"] = udim2_new(0, 28, 0, 28),
         ["Visible"] = true,
         ["Transparency"] = 1
     })
@@ -1104,7 +1113,7 @@ function Library:CreateWindow(config)
         ["Color"] = color3_fromrgb(255, 255, 255),
         ["Text"] = config["Title"] or "Sleepless",
         ["Parent"] = ui.logo,
-        ["Position"] = udim2_new(1, 6, 0, 2),
+        ["Position"] = udim2_new(1, 6, 0, 3),
         ["Size"] = 14,
         ["Visible"] = true,
         ["Transparency"] = 1
@@ -1114,13 +1123,13 @@ function Library:CreateWindow(config)
         ["Color"] = menu["colors"]["accent"],
         ["Text"] = config["Footer"] or "",
         ["Parent"] = ui.logo,
-        ["Position"] = udim2_new(1, 6, 0, 18),
+        ["Position"] = udim2_new(1, 6, 0, 19),
         ["Size"] = 14,
         ["Visible"] = true,
         ["Transparency"] = 1
     })
 
-    menu["sidebar"] = math_max(145, 71 + floor(ui.sleepless_text["TextBounds"]["X"]))
+    menu["sidebar"] = math_max(145, 64 + floor(ui.sleepless_text["TextBounds"]["X"]))
     menu["width"] = 475 + menu["sidebar"]
     menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - menu["width"]/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
     ui.frame["Position"] = menu_position
@@ -1270,9 +1279,9 @@ function Library:CreateWindow(config)
     ui.drag_logo = drawing_proxy["new"]("Image", {
         ["Color"] = menu["colors"]["accent"],
         ["Data"] = "logo",
-        ["Position"] = udim2_new(0.5, -22, 0.5, -12),
+        ["Position"] = udim2_new(0.5, -14, 0.5, -14),
         ["Parent"] = ui.drag_inside,
-        ["Size"] = udim2_new(0, 44, 0, 24),
+        ["Size"] = udim2_new(0, 28, 0, 28),
         ["Visible"] = true,
         ["ZIndex"] = 1002,
         ["Transparency"] = 1
@@ -7069,32 +7078,34 @@ local create_click_connection = function(new_handle, object, callback)
                 Library:RefreshConfigs()
             end)
 
-            menu_references["auto_load"] = settings_section:create_element({
-                ["name"] = "auto load",
+            create_connection(settings_section:create_element({
+                ["name"] = "set auto load",
             }, {
-                ["toggle"] = {
-                    ["default"] = false,
-                    ["flag"] = "!auto_load"
-                }
-            })
+                ["button"] = {}
+            })["on_clicked"], function()
+                local name = flags["!configs"] and flags["!configs"][1]
 
-            create_connection(menu_references["auto_load"]["on_toggle_change"], function(bool)
-                if bool then
-                    local name = flags["!config_name"]
-
-                    if not name or name == "" then
-                        name = flags["!configs"] and flags["!configs"][1]
-                    end
-
-                    if name and name ~= "" then
-                        Library:SetAutoLoad(name)
-                    else
-                        menu["new_notification"]("no config to auto load", 3)
-                        menu_references["auto_load"]:set_toggle(false)
-                    end
-                else
-                    Library:ClearAutoLoad()
+                if not name then
+                    menu["new_notification"]("no config selected", 3)
+                    return
                 end
+
+                Library:SetAutoLoad(name)
+
+                if Library:LoadConfig(name) then
+                    menu["new_notification"]("auto load set to "..name, 1)
+                else
+                    menu["new_notification"]("failed to load "..name, 3)
+                end
+            end)
+
+            create_connection(settings_section:create_element({
+                ["name"] = "clear auto load",
+            }, {
+                ["button"] = {}
+            })["on_clicked"], function()
+                Library:ClearAutoLoad()
+                menu["new_notification"]("auto load cleared", 1)
             end)
         end
 
@@ -7926,33 +7937,34 @@ local create_click_connection = function(new_handle, object, callback)
                 Library:RefreshThemes()
             end)
 
-            menu_references["auto_load_theme"] = theme_section:create_element({
-                ["name"] = "auto load theme",
+            create_connection(theme_section:create_element({
+                ["name"] = "set auto load",
                 ["section"] = 2
             }, {
-                ["toggle"] = {
-                    ["default"] = false,
-                    ["flag"] = "!auto_load_theme"
-                }
-            })
+                ["button"] = {}
+            })["on_clicked"], function()
+                local name = flags["!themes"] and flags["!themes"][1]
 
-            create_connection(menu_references["auto_load_theme"]["on_toggle_change"], function(bool)
-                if bool then
-                    local name = flags["!name"]
-
-                    if not name or name == "" then
-                        name = flags["!themes"] and flags["!themes"][1]
-                    end
-
-                    if name and name ~= "" then
-                        Library:SetAutoLoadTheme(name)
-                    else
-                        menu["new_notification"]("no theme to auto load", 3)
-                        menu_references["auto_load_theme"]:set_toggle(false)
-                    end
-                else
-                    Library:ClearAutoLoadTheme()
+                if not name then
+                    menu["new_notification"]("no theme selected", 3)
+                    return
                 end
+
+                Library:SetAutoLoadTheme(name)
+
+                if menu:load_theme(name) then
+                    menu["new_notification"]("auto load theme set to "..name, 1)
+                end
+            end)
+
+            create_connection(theme_section:create_element({
+                ["name"] = "clear auto load",
+                ["section"] = 2
+            }, {
+                ["button"] = {}
+            })["on_clicked"], function()
+                Library:ClearAutoLoadTheme()
+                menu["new_notification"]("auto load theme cleared", 1)
             end)
 
             if frame ~= nil and themes_image ~= nil then
@@ -8189,20 +8201,12 @@ local create_click_connection = function(new_handle, object, callback)
 
     if auto_load_name and auto_load_name ~= "" then
         Library:LoadConfig(auto_load_name)
-
-        if menu_references["auto_load"] then
-            menu_references["auto_load"]:set_toggle(true)
-        end
     end
 
     local auto_theme_name = Library:GetAutoLoadTheme()
 
     if auto_theme_name and auto_theme_name ~= "" then
         pcall(menu.load_theme, menu, auto_theme_name)
-
-        if menu_references["auto_load_theme"] then
-            menu_references["auto_load_theme"]:set_toggle(true)
-        end
     end
 
     if menu["hide_on_load"] and config["AutoShow"] ~= true and not menu["touch_box"] then
