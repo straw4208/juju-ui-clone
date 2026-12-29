@@ -5996,7 +5996,7 @@ function Library:CreateWindow(config)
                     open_colorpicker(new_element)
                 end)
 
-             create_right_click_connection(parent, colorpicker_border, function(position)
+            create_right_click_connection(parent, colorpicker_border, function(position)
                     open_context({7,3,4}, new_element, position)
                 end)
 
@@ -6161,6 +6161,62 @@ function Library:CreateWindow(config)
             end
         end
 
+        local panel = info["section"] and info["section"]["panel"]
+
+        if panel then
+            local function belongs_to(object)
+                local current = object
+
+                for i = 1, 8 do
+                    if current == frame then
+                        return true
+                    end
+
+                    current = current["parent"]
+
+                    if not current then
+                        return false
+                    end
+                end
+
+                return false
+            end
+
+            local inside = panel["inside"]
+
+            local source = click_connections[parent]
+
+            if source then
+                if not click_connections[inside] then
+                    click_connections[inside] = {}
+                end
+
+                local target = click_connections[inside]
+
+                for object, callbacks in source do
+                    if belongs_to(object) then
+                        target[object] = callbacks
+                    end
+                end
+            end
+
+            local source = hover_connections[parent]
+
+            if source then
+                if not hover_connections[inside] then
+                    hover_connections[inside] = {}
+                end
+
+                local target = hover_connections[inside]
+
+                for object, callbacks in source do
+                    if belongs_to(object) then
+                        target[object] = callbacks
+                    end
+                end
+            end
+        end
+
         local tip = info["tip"]
 
         if tip then
@@ -6268,6 +6324,10 @@ function Library:CreateWindow(config)
         local drawings = self["drawings"]
         local dropdown_text = drawings["dropdown_text"]
         local max_textbounds = drawings["dropdown_inside"]["real_size"]["X"]
+
+        if max_textbounds <= 0 then
+            max_textbounds = 1000
+        end
 
         local text = ""
         local last_text = ""
@@ -6421,6 +6481,34 @@ function Library:CreateWindow(config)
             connections[object] = nil
         end
 
+        local section = self["section"]
+        local panel = section["panel"]
+
+        if panel then
+            local inside = panel["inside"]
+            local drawings = self["drawings"]
+
+            local set = click_connections[inside]
+
+            if set then
+                set[object] = nil
+
+                for _, drawing in drawings do
+                    set[drawing] = nil
+                end
+            end
+
+            local set = hover_connections[inside]
+
+            if set then
+                set[object] = nil
+
+                for _, drawing in drawings do
+                    set[drawing] = nil
+                end
+            end
+        end
+
         local drawings = self["drawings"]
 
         for _, drawing in drawings do
@@ -6428,7 +6516,6 @@ function Library:CreateWindow(config)
             drawings[_] = nil
         end
 
-        local section = self["section"]
         local elements = section["elements"]
 
         for i = 1, #elements do
@@ -6438,8 +6525,6 @@ function Library:CreateWindow(config)
             end
         end
 
-        local panel = section["panel"]
-
         if panel then
             local list = panel["elements"]
 
@@ -6448,18 +6533,6 @@ function Library:CreateWindow(config)
                     remove(list, i)
                     break
                 end
-            end
-
-            local set = click_connections[panel["inside"]]
-
-            if set then
-                set[object] = nil
-            end
-
-            local set = hover_connections[panel["inside"]]
-
-            if set then
-                set[object] = nil
             end
         end
 
@@ -8069,6 +8142,7 @@ function Library:CreateWindow(config)
         props = props or {}
 
         local el = self:create_element({
+            ["Text"] = props["Text"] or "",
             ["name"] = props["Text"] or "",
             ["tip"] = props["Tooltip"]
         }, {["info"] = {}}, props["Fake"])
