@@ -7705,6 +7705,32 @@ do
             local parent_is_active = active_tab == self or (active_tab and active_tab["ParentTab"] == self)
             sub_group["is_visible"] = parent_is_active
             sub_group["current_height"] = parent_is_active and 15 or 0
+
+            -- Place this sub-tab group immediately after its parent and any
+            -- existing siblings, rather than leaving it at the bottom.
+            local ordered_groups = menu["ordered_groups"]
+            for i = #ordered_groups, 1, -1 do
+                if ordered_groups[i] == sub_group then
+                    table.remove(ordered_groups, i)
+                    break
+                end
+            end
+
+            local insert_index = nil
+            for i, group in ordered_groups do
+                if group == self["group"] then
+                    insert_index = i + 1
+                elseif group["is_subtab_group"] and group["parent_tab"] == self then
+                    insert_index = i + 1
+                end
+            end
+
+            if insert_index then
+                table.insert(ordered_groups, insert_index, sub_group)
+            else
+                ordered_groups[#ordered_groups + 1] = sub_group
+            end
+
             menu.update_layout()
         end
 
