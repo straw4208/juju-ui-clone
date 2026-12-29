@@ -9111,6 +9111,41 @@ function Library:DeleteConfig(name)
     return ok
 end
 
+local function RunAutoLoadOnce(library)
+    if library._AutoLoadRan then
+        return false
+    end
+    library._AutoLoadRan = true
+
+    local autoload_file = library.AutoLoadFile or "sleepless/autoload.txt"
+    local configs_folder = library.ConfigsFolder or "sleepless/Configs"
+
+    if type(isfile) ~= "function" or not isfile(autoload_file) then
+        return false
+    end
+
+    local ok, raw = pcall(readfile, autoload_file)
+    if not ok or type(raw) ~= "string" then
+        return false
+    end
+
+    local clean = raw:gsub("%.txt$", ""):match("^%s*(.-)%s*$")
+    if clean == "" then
+        return false
+    end
+
+    local cfg_path = configs_folder .. "/" .. clean .. ".txt"
+    if not isfile(cfg_path) then
+        return false
+    end
+
+    return library:LoadConfig(clean)
+end
+
+task.defer(function()
+    RunAutoLoadOnce(Library)
+end)
+
 function Library:DeleteTheme(name)
     if type(name) ~= "string" or name == "" then
         return false
