@@ -545,7 +545,6 @@ function Library:CreateWindow(config)
 
 local UserInputService = game:GetService("UserInputService")
 
-
 local function isMobileDevice()
     local platform = UserInputService:GetPlatform()
     local platformMobile = platform == Enum.Platform.Android
@@ -559,16 +558,41 @@ local function isMobileDevice()
     return platformMobile or touchOnly or menuTouchOnly
 end
 
+local function setMenuOpen(open)
+    menu_open = open
+    if Window and type(Window.Show) == "function" and type(Window.Hide) == "function" then
+        if open then Window:Show() else Window:Hide() end
+    elseif menu["gui"] then
+        if menu["gui"]:IsA("ScreenGui") then
+            menu["gui"].Enabled = open
+        else
+            menu["gui"].Visible = open
+        end
+    end
+end
 
 local function createMobileButton()
     if not isMobileDevice() then return nil end
 
-    local existing = menu["gui"]:FindFirstChild("SleeplessMobileToggle")
+    local btnGui = menu["mobile_gui"]
+    if not btnGui or not btnGui.Parent then
+        btnGui = create_instance("ScreenGui", {
+            ["Name"] = "SleeplessMobileGui",
+            ["ResetOnSpawn"] = false,
+            ["IgnoreGuiInset"] = true,
+            ["DisplayOrder"] = 2147483647,
+            ["ZIndexBehavior"] = Enum.ZIndexBehavior.Global,
+            ["Parent"] = (menu and menu["gui"] and menu["gui"].Parent) or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui"),
+        })
+        menu["mobile_gui"] = btnGui
+    end
+
+    local existing = btnGui:FindFirstChild("SleeplessMobileToggle")
     if existing then existing:Destroy() end
 
     local mobile_btn = create_instance("TextButton", {
         ["Name"] = "SleeplessMobileToggle",
-        ["Parent"] = menu["gui"],
+        ["Parent"] = btnGui,
         ["AnchorPoint"] = Vector2.new(0.5, 0),
         ["Position"] = udim2_new(0.5, 0, 0, 12),
         ["Size"] = udim2_new(0, 85, 0, 36),
@@ -596,31 +620,36 @@ local function createMobileButton()
 
     create_connection(mobile_btn.Activated, function()
         if type(menu_toggle) == "function" then
-            menu_toggle()             
+            menu_toggle()
         elseif type(toggle_menu) == "function" then
             toggle_menu()
         elseif Library and type(Library.Toggle) == "function" then
-            Library:Toggle()        
+            Library:Toggle()
         else
-            menu_open = not menu_open
-            if menu["gui"] then
-                menu["gui"].Visible = menu_open
-            end
+            setMenuOpen(not menu_open)
         end
         syncButtonText()
     end)
 
-    if menu["gui"] then
-        create_connection(menu["gui"]:GetPropertyChangedSignal("Visible"), function()
-            menu_open = menu["gui"].Visible
-            syncButtonText()
-        end)
+    local gui = menu["gui"]
+    if gui then
+        if gui:IsA("ScreenGui") then
+            create_connection(gui:GetPropertyChangedSignal("Enabled"), function()
+                menu_open = gui.Enabled
+                syncButtonText()
+            end)
+        else
+            create_connection(gui:GetPropertyChangedSignal("Visible"), function()
+                menu_open = gui.Visible
+                syncButtonText()
+            end)
+        end
     end
 
     return mobile_btn
 end
 
-createMobileButton()          
+createMobileButton()   
 
     local scheme_map = {
         Accent = "accent", Text = "active_text", SubText = "inactive_text", Main = "section",
@@ -7582,7 +7611,6 @@ menu_references["hide_on_load"] = settings_section:create_element({
 })
 
 task.defer(function()
-    -- wait until Window exists
     repeat task.wait(0.05) until Window ~= nil
 
     if Library and type(Library.AutoLoadConfig) == "function" then
@@ -7622,6 +7650,7 @@ task.defer(function()
         btn.Text = menu_open and "CLOSE" or "OPEN"
     end
 end)
+
             menu_references["animations"] = settings_section:create_element({
                 ["name"] = "animations"
             }, {
