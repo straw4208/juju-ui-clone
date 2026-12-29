@@ -543,43 +543,39 @@ function Library:CreateWindow(config)
         return base_tween(object, properties, easing_style, direction, duration)
     end
 
-    local is_mobile = (user_input_service["TouchEnabled"] and not user_input_service["MouseEnabled"])
+local platform = user_input_service:GetPlatform()
+
+local is_mobile =
+    platform == Enum.Platform.Android
+    or platform == Enum.Platform.IOS
     or menu["touch_only"] == true
 
 if is_mobile then
     local mobile_btn = create_instance("TextButton", {
         ["Name"] = "SleeplessMobileToggle",
         ["Parent"] = menu["gui"],
-        ["Position"] = udim2_new(0, 14, 0.5, -22),
-        ["Size"] = udim2_new(0, 64, 0, 36),
-        ["BackgroundColor3"] = menu["colors"]["section"],
-        ["BackgroundTransparency"] = 0.35,
-        ["TextColor3"] = menu["colors"]["accent"],
-        ["Text"] = "UI",
+        ["AnchorPoint"] = Vector2.new(0.5, 0),
+        ["Position"] = udim2_new(0.5, 0, 0, 12),
+        ["Size"] = udim2_new(0, 85, 0, 36),
+        ["BackgroundColor3"] = Color3.fromRGB(100, 100, 100),
+        ["BackgroundTransparency"] = 0.5,
+        ["TextColor3"] = Color3.fromRGB(255, 255, 255),
+        ["Text"] = menu_open and "CLOSE" or "OPEN",
         ["Font"] = Enum.Font.GothamBold,
         ["TextSize"] = 13,
-        ["ZIndex"] = 2147483647,
+        ["ZIndex"] = 10,
         ["AutoButtonColor"] = true,
-        ["Active"] = true,
-        ["Draggable"] = true
+        ["Active"] = true
     })
 
     create_instance("UICorner", {
-        ["CornerRadius"] = UDim.new(0, radius),
+        ["CornerRadius"] = UDim.new(0, 6),
         ["Parent"] = mobile_btn
     })
 
-    local stroke = create_instance("UIStroke", {
-        ["Color"] = menu["colors"]["accent"],
-        ["Transparency"] = 0.45,
-        ["Thickness"] = 1,
-        ["Parent"] = mobile_btn
-    })
-
-    create_connection(mobile_btn.MouseButton1Click, function()
+    create_connection(mobile_btn.Activated, function()
         pop_menu()
-        mobile_btn.BackgroundTransparency = menu_open and 0.35 or 0.55
-        stroke.Transparency = menu_open and 0.45 or 0.7
+        mobile_btn.Text = menu_open and "CLOSE" or "OPEN"
     end)
 end
 
