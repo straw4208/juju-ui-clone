@@ -7980,6 +7980,54 @@ function Library:CreateWindow(config)
         return make_keypicker(self, props)
     end
 
+
+section["CreateToggle"] = make_toggle
+    section["CreateSlider"] = make_slider
+    section["CreateDropdown"] = make_dropdown
+    section["CreateColorpicker"] = make_colorpicker
+    section["CreateButton"] = make_button
+    section["CreateTextbox"] = make_textbox
+    section["CreateKeybind"] = make_keypicker
+
+    function section:CreateMultiDropdown(props)
+        props = props or {}
+        props["Multi"] = true
+        return make_dropdown(self, props)
+    end
+
+    function section:CreateInfo(props)
+        props = props or {}
+
+        local el = self:create_element({
+            ["name"] = props["Text"] or "",
+            ["tip"] = props["Tooltip"]
+        }, {["info"] = {}}, props["Fake"])
+
+        el["parent"] = self["inside"]
+
+        el["Set"] = function(inner, value)
+            inner:set_info("Text", value)
+            return inner
+            
+        end
+
+        el["SetValue"] = el["Set"]
+
+        if props["Value"] then
+            el:set_info("Text", props["Value"])
+        end
+
+        return el
+    end
+
+    function section:CreateLabel(props)
+        props = props or {}
+        return self:create_element({
+            ["name"] = props["Text"] or "",
+            ["tip"] = props["Tooltip"]
+        }, {}, props["Fake"])
+    end
+
     function groupbox:AddDivider()
         local el = self:create_element({["name"] = ""}, {["divider"] = {}})
         el["parent"] = self["inside"]
