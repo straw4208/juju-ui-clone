@@ -5996,7 +5996,7 @@ function Library:CreateWindow(config)
                     open_colorpicker(new_element)
                 end)
 
-                create_right_click_connection(parent, colorpicker_border, function(position)
+             create_right_click_connection(parent, colorpicker_border, function(position)
                     open_context({7,3,4}, new_element, position)
                 end)
 
@@ -6099,8 +6099,9 @@ function Library:CreateWindow(config)
                     local in_confirmation = false
 
                     create_click_connection(parent, button_border, function()
-                        if clock() - cooldown > 0.15 and not actives["typing"] then
+                        if clock() - cooldown > 0.15 and not active_typing then
                             cooldown = clock()
+
                             if in_confirmation then
                                 new_element["on_clicked"]:Fire()
                                 tween(button_inside, {Color = color3_fromrgb(40, 40, 40)}, circular, out, 0.075)
@@ -6114,19 +6115,24 @@ function Library:CreateWindow(config)
                                 tween(button_text, {Color = menu["colors"]["accent"]}, circular, out, 0.075)
                                 local old = cooldown
                                 in_confirmation = cooldown
+
                                 for i = 1, 3 do
                                     if in_confirmation ~= old then
                                         break
                                     end
+
                                     button_text["Text"] = "are you sure? ("..(4-i).."s left)"
                                     tween(button_text, {["tween_position"] = udim2_new(0, 3, 0, -1)}, circular, out, 0.075)
                                     wait(0.075)
+
                                     if in_confirmation ~= old then
                                         break
                                     end
+
                                     tween(button_text, {["tween_position"] = udim2_new(0, 3, 0, 0)}, circular, out, 0.075)
                                     wait(0.925)
                                 end
+
                                 button_text["Text"] = info["text"]
                                 tween(button_text, {["Color"] = menu["colors"]["dark_text"]}, circular, out, 0.075)
                                 tween(button_text, {["tween_position"] = udim2_new(0, 3, 0, 0)}, circular, out, 0.075)
@@ -6442,6 +6448,18 @@ function Library:CreateWindow(config)
                     remove(list, i)
                     break
                 end
+            end
+
+            local set = click_connections[panel["inside"]]
+
+            if set then
+                set[object] = nil
+            end
+
+            local set = hover_connections[panel["inside"]]
+
+            if set then
+                set[object] = nil
             end
         end
 
