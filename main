@@ -8931,32 +8931,161 @@ function Library:SaveConfig(name)
     return ok
 end
 
+local function ensure_folders(root, config_dir)
+    if type(makefolder) == "function" then
+        if type(isfolder) ~= "function" or not isfolder(root) then
+            pcall(makefolder, root)
+        end
+        if type(isfolder) ~= "function" or not isfolder(config_dir) then
+            pcall(makefolder, config_dir)
+        end
+    end
+end
+
+local function get_paths(library)
+    local autoload_file = library.AutoLoadFile or "sleepless/autoload.txt"
+    local root = library.RootFolder or autoload_file:match("^([^/\\]+)") or "sleepless"
+    local config_dir = library.ConfigsFolder or (root .. "/Configs")
+    ensure_folders(root, config_dir)
+    return root, config_dir, autoload_file
+end
+
+local function get_config_path(library, name)
+    local _, config_dir = get_paths(library)
+    local clean_name = tostring(name):gsub("[\\/:*?\"<>|]", "_")
+    return config_dir .. "/" .. clean_name .. ".txt"
+end
+
+function Library:SetAutoLoad(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    get_paths(self)
+    local autoload_file = self.AutoLoadFile or "sleepless/autoload.txt"
+    local clean_name = name:gsub("[\\/:*?\"<>|]", "_")
+    local wrote = pcall(writefile, autoload_file, clean_name)
+
+    if wrote == true then
+        local config_path = get_config_path(self, clean_name)
+        if type(isfile) ~= "function" or not isfile(config_path) then
+            self:SaveConfig(clean_name)
+        end
+        return true
+    end
+
+    return false
+end
+
+function Library:GetAutoLoadName()
+    local autoload_file = self.AutoLoadFile or "sleepless/autoload.txt"
+    if type(isfile) ~= "function" or not isfile(autoload_file) then
+        return nil
+    end
+
+    local ok, raw = pcall(readfile, autoload_file)
+    if not ok or type(raw) ~= "string" then
+        return nil
+    end
+
+    local name = raw:match("^%s*(.-)%s*$")
+    if name == "" then
+        return nil
+    end
+
+    return name
+end
+
+function Library:SaveConfig(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+
+    local path = get_config_path(self, name)
+    local payload = {}
+
+    for flag, element in pairs(self.Elements) do
+        local current = element.Value
+        if current == nil and type(self.GetFlag) == "function" then
+            current = self:GetFlag(flag)
+        end
+        payload[flag] = encode_value and encode_value(current) or current
+    end
+
+    local ok, encoded = pcall(function()
+        return http_service:JSONEncode(payload)
+    end)
+
+    if not ok or type(encoded) ~= "string" then
+        return false
+    end
+
+    local wrote = pcall(writefile, path, encoded)
+    return wrote == true
+end
+
 function Library:LoadConfig(name)
     if type(name) ~= "string" or name == "" then
         return false
     end
 
-    local path = self.ConfigsFolder .. "/" .. name .. ".txt"
+    local path = get_config_path(self, name)
 
-    if not isfile(path) then
+    if type(isfile) ~= "function" or not isfile(path) then
         return false
     end
 
-    local ok, data = pcall(function()
-        return http_service:JSONDecode(readfile(path))
+    local ok_read, raw = pcall(readfile, path)
+    if not ok_read or type(raw) ~= "string" or raw == "" then
+        return false
+    end
+
+    local ok_decode, data = pcall(function()
+        return http_service:JSONDecode(raw)
     end)
 
-    if not ok or type(data) ~= "table" then
+    if not ok_decode or type(data) ~= "table" then
         return false
     end
 
-    for flag, value in data do
+    for flag, value in pairs(data) do
         if self.Elements[flag] then
-            self:SetFlag(flag, decode_value(value))
+            local decoded = decode_value and decode_value(value) or value
+            self:SetFlag(flag, decoded)
         end
     end
 
     return true
+end
+
+function Library:AutoLoadConfig(fallback_name, create_if_missing)
+    if self._AutoloadDone then
+        return false
+    end
+
+    self._AutoloadDone = true
+    get_paths(self)
+
+    local target_name = self:GetAutoLoadName()
+    if not target_name then
+        if type(fallback_name) ~= "string" or fallback_name == "" then
+            return false
+        end
+        target_name = fallback_name
+        self:SetAutoLoad(target_name)
+    end
+
+    local path = get_config_path(self, target_name)
+    local exists = type(isfile) == "function" and isfile(path)
+
+    if not exists then
+        if create_if_missing ~= false then
+            self:SaveConfig(target_name)
+        end
+        return false
+    end
+
+    return self:LoadConfig(target_name)
 end
 
 function Library:DeleteConfig(name)
