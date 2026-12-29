@@ -8579,199 +8579,245 @@ function Library:CreateWindow(config)
         return self
     end
 
-    function window:SetTitle(title)
-        self.Title = title
-        sleepless_text["Text"] = title
-        return self
+local function sanitize_config_name(name)
+    local clean = tostring(name or ""):gsub("%.txt$", ""):gsub("[\\/:*?\"<>|]", "_")
+    clean = clean:match("^%s*(.-)%s*$") or ""
+    return clean
+end
+
+local function ensure_folder(path)
+    if type(path) ~= "string" or path == "" or type(makefolder) ~= "function" then
+        return false
+    end
+    if type(isfolder) == "function" and isfolder(path) then
+        return true
+    end
+    return pcall(makefolder, path) == true
+end
+
+local function ensure_config_dirs(library)
+    local root = library.RootFolder or "sleepless"
+    local config_dir = library.ConfigsFolder or (root .. "/Configs")
+    local autoload_file = library.AutoLoadFile or (root .. "/autoload.txt")
+
+    ensure_folder(root)
+    ensure_folder(config_dir)
+
+    local parent = autoload_file:match("^(.*)[/\\][^/\\]+$")
+    if parent and parent ~= "" then
+        ensure_folder(parent)
     end
 
-    function window:SetFooter(footer)
-        self.Footer = footer
-        build_text["Text"] = footer
-        return self
+    return root, config_dir, autoload_file
+end
+
+local function get_config_file_path(library, name)
+    local _, config_dir = ensure_config_dirs(library)
+    local clean = sanitize_config_name(name)
+    if clean == "" then
+        return nil
     end
+    return config_dir .. "/" .. clean .. ".txt"
+end
 
-    function window:SetAccent(color)
-        menu.set_accent_color(color)
-        return self
-    end
+function window:SetTitle(title)
+    self.Title = title
+    sleepless_text["Text"] = title
+    return self
+end
 
-    function window:SetCornerRadius(value)
-        menu["corner_radius"] = value
-        Library.CornerRadius = value
+function window:SetFooter(footer)
+    self.Footer = footer
+    build_text["Text"] = footer
+    return self
+end
 
-        ui.frame["Rounding"] = value
-        ui.inside["Rounding"] = value
-        ui.search_border["Rounding"] = value
-        ui.search_inside["Rounding"] = value
-        ui.search_out_border["Rounding"] = value
-        ui.search_out["Rounding"] = value
-        ui.drag_frame["Rounding"] = value
-        ui.drag_inside["Rounding"] = value
-        tooltip_border["Rounding"] = value
-        tooltip_inside["Rounding"] = value
+function window:SetAccent(color)
+    menu.set_accent_color(color)
+    return self
+end
 
-        for _, group in menu["groups"] do
-            for _, tab in group["tabs"] do
-                for _, section in tab["sections"] do
-                    section["border"]["Rounding"] = value
-                    section["inside"]["Rounding"] = value
-                end
+function window:SetCornerRadius(value)
+    menu["corner_radius"] = value
+    Library.CornerRadius = value
+
+    ui.frame["Rounding"] = value
+    ui.inside["Rounding"] = value
+    ui.search_border["Rounding"] = value
+    ui.search_inside["Rounding"] = value
+    ui.search_out_border["Rounding"] = value
+    ui.search_out["Rounding"] = value
+    ui.drag_frame["Rounding"] = value
+    ui.drag_inside["Rounding"] = value
+    tooltip_border["Rounding"] = value
+    tooltip_inside["Rounding"] = value
+
+    for _, group in pairs(menu["groups"] or {}) do
+        for _, tab in pairs(group["tabs"] or {}) do
+            for _, section in pairs(tab["sections"] or {}) do
+                section["border"]["Rounding"] = value
+                section["inside"]["Rounding"] = value
             end
         end
-
-        for _, panel in menu["settings"] do
-            panel["border"]["Rounding"] = value
-            panel["inside"]["Rounding"] = value
-        end
-
-        return self
     end
 
-    function window:LoadTheme(name)
-        return menu.load_theme(menu, name)
+    for _, panel in pairs(menu["settings"] or {}) do
+        panel["border"]["Rounding"] = value
+        panel["inside"]["Rounding"] = value
     end
 
-    function window:RefreshConfigs()
-        local list = Library:GetConfigs()
+    return self
+end
 
-        for i = 1, #self.ConfigLists do
-            self.ConfigLists[i]:set_options(list)
-        end
+function window:LoadTheme(name)
+    return menu.load_theme(menu, name)
+end
 
-        return self
+function window:RefreshConfigs()
+    local list = Library:GetConfigs()
+
+    for i = 1, #(self.ConfigLists or {}) do
+        self.ConfigLists[i]:set_options(list)
     end
 
-    function window:RefreshThemes()
-        local list = Library:GetThemes()
+    return self
+end
 
-        for i = 1, #self.ThemeLists do
-            self.ThemeLists[i]:set_options(list)
-        end
+function window:RefreshThemes()
+    local list = Library:GetThemes()
 
-        return self
+    for i = 1, #(self.ThemeLists or {}) do
+        self.ThemeLists[i]:set_options(list)
     end
 
-    function window:Destroy()
-        if Library.CurrentWindow == self then
-            Library.CurrentWindow = nil
+    return self
+end
+
+function window:Destroy()
+    if Library.CurrentWindow == self then
+        Library.CurrentWindow = nil
+    end
+
+    local tbl_remove = remove or table.remove
+    for i = 1, #Library.Windows do
+        if Library.Windows[i] == self then
+            tbl_remove(Library.Windows, i)
+            break
         end
+    end
 
-        for i = 1, #Library.Windows do
-            if Library.Windows[i] == self then
-                remove(Library.Windows, i)
-                break
-            end
-        end
+    if getgenv()["_SLEEPLESS"] then
+        getgenv()["_SLEEPLESS"] = nil
+    end
 
-        if getgenv()["_SLEEPLESS"] then
-            getgenv()["_SLEEPLESS"] = nil
-        end
-
-        for _, group in menu["groups"] do
-            for _, tab in group["tabs"] do
-                for _, section in tab["sections"] do
-                    local elements = section["elements"]
-                    for i = 1, #elements do
-                        local element = elements[i]
-
-                        if element["toggle_flag"] then
-                            element:set_toggle(false)
-                        end
+    for _, group in pairs(menu["groups"] or {}) do
+        for _, tab in pairs(group["tabs"] or {}) do
+            for _, section in pairs(tab["sections"] or {}) do
+                local elements = section["elements"] or {}
+                for i = 1, #elements do
+                    local element = elements[i]
+                    if element["toggle_flag"] then
+                        element:set_toggle(false)
                     end
                 end
             end
         end
+    end
 
-        for _, settings in menu["settings"] do
-            local elements = settings["elements"]
-            for i = 1, #elements do
-                local element = elements[i]
-
-                if element["toggle_flag"] then
-                    element:set_toggle(false)
-                end
+    for _, settings in pairs(menu["settings"] or {}) do
+        local elements = settings["elements"] or {}
+        for i = 1, #elements do
+            local element = elements[i]
+            if element["toggle_flag"] then
+                element:set_toggle(false)
             end
         end
-
-        for i = 1, #connections do
-            connections[i]:Disconnect()
-        end
-
-        context_action_service:UnbindAction(context_action_click)
-        context_action_service:UnbindAction(context_action_typing)
-        context_action_service:UnbindCoreAction(context_action_typing_core)
-        context_action_service:UnbindAction(context_action_scroll)
-
-        user_input_service["MouseIconEnabled"] = true
-
-        for _, name in {"cursor", "frame", "inside", "logo", "sleepless_text", "build_text", "right_side", "right_side_cover", "right_side_divider", "search_image", "themes_image", "settings_image", "tab_line", "search_border", "search_inside", "search_out_border", "search_out", "search_text", "drag_frame", "drag_inside", "drag_logo", "arrow_image_data", "checkmark_image_data", "transparency_image_data", "button_image_data", "cog_image_data", "config_image_data", "show_tooltip", "hide_tooltip"} do
-            getgenv()[name] = nil
-        end
-
-        for proxy in drawn do
-            proxy:Destroy()
-        end
-
-        menu["gui"]:Destroy()
-
-        Library.Elements = {}
-
-        return self
     end
 
-    Library.Windows[#Library.Windows + 1] = window
-    Library.CurrentWindow = window
-
-    getgenv()["_SLEEPLESS"] = function()
-        if Library.CurrentWindow == window then
-            pcall(window.Destroy, window)
-        end
+    for i = 1, #connections do
+        connections[i]:Disconnect()
     end
 
-    local s, data = pcall(function()
-        return http_service:JSONDecode(readfile("sleepless/data.dat"))
-    end)
+    context_action_service:UnbindAction(context_action_click)
+    context_action_service:UnbindAction(context_action_typing)
+    context_action_service:UnbindCoreAction(context_action_typing_core)
+    context_action_service:UnbindAction(context_action_scroll)
 
-    data = s and data or {}
+    user_input_service["MouseIconEnabled"] = true
 
-    menu["hide_on_load"] = data["hide_on_load"] or false
-    menu["theme"] = data["theme"] or ""
-    menu["favorites"] = data["favorites"] or {}
-
-    if menu_references["notifications"] then
-        menu_references["notifications"]:set_toggle(data["notifications"] ~= false)
+    for _, name in ipairs({
+        "cursor", "frame", "inside", "logo", "sleepless_text", "build_text",
+        "right_side", "right_side_cover", "right_side_divider", "search_image",
+        "themes_image", "settings_image", "tab_line", "search_border",
+        "search_inside", "search_out_border", "search_out", "search_text",
+        "drag_frame", "drag_inside", "drag_logo", "arrow_image_data",
+        "checkmark_image_data", "transparency_image_data", "button_image_data",
+        "cog_image_data", "config_image_data", "show_tooltip", "hide_tooltip"
+    }) do
+        getgenv()[name] = nil
     end
 
-    if menu_references["hide_on_load"] then
-        menu_references["hide_on_load"]:set_toggle(menu["hide_on_load"])
+    for proxy in pairs(drawn or {}) do
+        proxy:Destroy()
     end
 
-    if menu["theme"] ~= "" then
-        pcall(menu.load_theme, menu, menu["theme"])
-    end
+    menu["gui"]:Destroy()
+    Library.Elements = {}
 
-    local auto_load_name = Library:GetAutoLoad()
-
-    if auto_load_name and auto_load_name ~= "" then
-        Library:LoadConfig(auto_load_name)
-    end
-
-    local auto_theme_name = Library:GetAutoLoadTheme()
-
-    if auto_theme_name and auto_theme_name ~= "" then
-        pcall(menu.load_theme, menu, auto_theme_name)
-    end
-
-    if menu["hide_on_load"] and config["AutoShow"] ~= true and not menu["touch_box"] then
-        pop_menu(true)
-    else
-        menu_open = false
-        pop_menu()
-    end
-
-    return window
+    return self
 end
+
+Library.Windows[#Library.Windows + 1] = window
+Library.CurrentWindow = window
+
+getgenv()["_SLEEPLESS"] = function()
+    if Library.CurrentWindow == window then
+        pcall(window.Destroy, window)
+    end
+end
+
+local s, data = pcall(function()
+    if type(isfile) == "function" and isfile("sleepless/data.dat") then
+        return http_service:JSONDecode(readfile("sleepless/data.dat"))
+    end
+    return {}
+end)
+
+data = (s and type(data) == "table") and data or {}
+
+menu["hide_on_load"] = data["hide_on_load"] or false
+menu["theme"] = data["theme"] or ""
+menu["favorites"] = data["favorites"] or {}
+
+if menu_references["notifications"] then
+    menu_references["notifications"]:set_toggle(data["notifications"] ~= false)
+end
+
+if menu_references["hide_on_load"] then
+    menu_references["hide_on_load"]:set_toggle(menu["hide_on_load"])
+end
+
+if menu["theme"] ~= "" then
+    pcall(menu.load_theme, menu, menu["theme"])
+end
+
+task.defer(function()
+    Library:AutoLoadConfig()
+end)
+
+local auto_theme_name = Library:GetAutoLoadTheme()
+if auto_theme_name and auto_theme_name ~= "" then
+    pcall(menu.load_theme, menu, auto_theme_name)
+end
+
+if menu["hide_on_load"] and config["AutoShow"] ~= true and not menu["touch_box"] then
+    pop_menu(true)
+else
+    menu_open = false
+    pop_menu()
+end
+
+return window
 
 function Library:GetFlag(flag)
     return self.Flags[flag]
@@ -8781,7 +8827,6 @@ function Library:SetFlag(flag, value)
     self.Flags[flag] = value
 
     local el = self.Elements[flag]
-
     if el then
         if rawget(el, "toggle_flag") == flag then
             el:set_toggle(value)
@@ -8837,41 +8882,39 @@ end
 function Library:SetNotifySide(side)
     self.NotifySide = side
 
-    for _, window in self.Windows do
-        window.Menu["set_notify_side"](side)
+    for _, win in pairs(self.Windows or {}) do
+        win.Menu["set_notify_side"](side)
     end
 end
 
 function Library:UpdateColorsUsingRegistry()
-    for _, window in self.Windows do
-        if window.apply_scheme then
-            window.apply_scheme()
+    for _, win in pairs(self.Windows or {}) do
+        if win.apply_scheme then
+            win.apply_scheme()
         end
     end
 end
 
 function Library:ToggleKeybind()
     if self.CurrentWindow then
-        local menu = self.CurrentWindow.Menu
-
-        if menu["keybinds_shown"] then
-            menu:hide_keybinds()
+        local current_menu = self.CurrentWindow.Menu
+        if current_menu["keybinds_shown"] then
+            current_menu:hide_keybinds()
         else
-            menu:show_keybinds()
+            current_menu:show_keybinds()
         end
     end
 end
 
 function Library:GetConfigs()
     local list = {}
+    local _, config_dir = ensure_config_dirs(self)
 
-    if isfolder(self.ConfigsFolder) then
-        local ok, files = pcall(listfiles, self.ConfigsFolder)
-
+    if type(isfolder) == "function" and isfolder(config_dir) and type(listfiles) == "function" then
+        local ok, files = pcall(listfiles, config_dir)
         if ok and type(files) == "table" then
-            for _, file in files do
-                local name = file:match("([^/\\]+)%.txt$")
-
+            for _, file in pairs(files) do
+                local name = tostring(file):match("([^/\\]+)%.txt$")
                 if name then
                     list[#list + 1] = name
                 end
@@ -8880,20 +8923,17 @@ function Library:GetConfigs()
     end
 
     table.sort(list)
-
     return list
 end
 
 function Library:GetThemes()
     local list = {}
 
-    if isfolder(self.ThemesFolder) then
+    if type(isfolder) == "function" and isfolder(self.ThemesFolder) and type(listfiles) == "function" then
         local ok, files = pcall(listfiles, self.ThemesFolder)
-
         if ok and type(files) == "table" then
-            for _, file in files do
-                local name = file:match("([^/\\]+)%.th$")
-
+            for _, file in pairs(files) do
+                local name = tostring(file):match("([^/\\]+)%.th$")
                 if name then
                     list[#list + 1] = name
                 end
@@ -8902,74 +8942,7 @@ function Library:GetThemes()
     end
 
     table.sort(list)
-
     return list
-end
-
-function Library:SaveConfig(name)
-    if type(name) ~= "string" or name == "" then
-        return false
-    end
-
-    if not isfolder("sleepless") then makefolder("sleepless") end
-    if not isfolder(self.ConfigsFolder) then makefolder(self.ConfigsFolder) end
-
-    local data = {}
-
-    for flag in self.Elements do
-        if self.Flags[flag] ~= nil then
-            data[flag] = encode_value(self.Flags[flag])
-        end
-    end
-
-    local ok = pcall(writefile, self.ConfigsFolder .. "/" .. name .. ".txt", http_service:JSONEncode(data))
-
-    if ok then
-        self:RefreshConfigs()
-    end
-
-    return ok
-end
-
-local function sanitize_config_name(name)
-    local clean = tostring(name or ""):gsub("[\\/:*?\"<>|]", "_")
-    clean = clean:match("^%s*(.-)%s*$") or ""
-    return clean
-end
-
-local function ensure_folder(path)
-    if type(makefolder) ~= "function" then
-        return false
-    end
-    if type(isfolder) == "function" and isfolder(path) then
-        return true
-    end
-    return pcall(makefolder, path) == true
-end
-
-local function ensure_config_dirs(library)
-    local root = library.RootFolder or "sleepless"
-    local config_dir = library.ConfigsFolder or (root .. "/Configs")
-    local autoload_file = library.AutoLoadFile or (root .. "/autoload.txt")
-
-    ensure_folder(root)
-    ensure_folder(config_dir)
-
-    local parent = autoload_file:match("^(.*)[/\\][^/\\]+$")
-    if parent and parent ~= "" then
-        ensure_folder(parent)
-    end
-
-    return root, config_dir, autoload_file
-end
-
-local function get_config_file_path(library, name)
-    local _, config_dir = ensure_config_dirs(library)
-    local clean = sanitize_config_name(name)
-    if clean == "" then
-        return nil
-    end
-    return config_dir .. "/" .. clean .. ".txt"
 end
 
 function Library:SaveConfig(name)
@@ -8985,11 +8958,16 @@ function Library:SaveConfig(name)
 
     local payload = {}
     for flag, element in pairs(self.Elements or {}) do
-        local current = element.Value
+        local current = self.Flags and self.Flags[flag]
+        if current == nil and type(element) == "table" then
+            current = element.Value
+        end
         if current == nil and type(self.GetFlag) == "function" then
             current = self:GetFlag(flag)
         end
-        payload[flag] = encode_value and encode_value(current) or current
+        if current ~= nil then
+            payload[flag] = encode_value and encode_value(current) or current
+        end
     end
 
     local ok, encoded = pcall(function()
@@ -8999,7 +8977,12 @@ function Library:SaveConfig(name)
         return false
     end
 
-    return pcall(writefile, path, encoded) == true
+    local wrote = pcall(writefile, path, encoded) == true
+    if wrote and self.CurrentWindow and type(self.CurrentWindow.RefreshConfigs) == "function" then
+        self.CurrentWindow:RefreshConfigs()
+    end
+
+    return wrote
 end
 
 function Library:LoadConfig(name)
@@ -9043,12 +9026,19 @@ function Library:SetAutoLoad(name)
 
     local _, _, autoload_file = ensure_config_dirs(self)
     local wrote_pointer = pcall(writefile, autoload_file, clean) == true
-    local wrote_config = self:SaveConfig(clean)
+    if not wrote_pointer then
+        return false
+    end
 
-    return wrote_pointer and wrote_config
+    local path = get_config_file_path(self, clean)
+    if path and (type(isfile) ~= "function" or not isfile(path)) then
+        self:SaveConfig(clean)
+    end
+
+    return true
 end
 
-function Library:GetAutoLoadName()
+function Library:GetAutoLoad()
     local _, _, autoload_file = ensure_config_dirs(self)
     if type(isfile) ~= "function" or not isfile(autoload_file) then
         return nil
@@ -9063,13 +9053,20 @@ function Library:GetAutoLoadName()
     return clean ~= "" and clean or nil
 end
 
+function Library:ClearAutoLoad()
+    local _, _, autoload_file = ensure_config_dirs(self)
+    if type(isfile) == "function" and isfile(autoload_file) and type(delfile) == "function" then
+        pcall(delfile, autoload_file)
+    end
+end
+
 function Library:AutoLoadConfig(fallback_name)
     if self._AutoloadDone then
         return false
     end
     self._AutoloadDone = true
 
-    local target = self:GetAutoLoadName()
+    local target = self:GetAutoLoad()
     if not target then
         target = sanitize_config_name(fallback_name)
         if target == "" then
@@ -9080,7 +9077,6 @@ function Library:AutoLoadConfig(fallback_name)
 
     local path = get_config_file_path(self, target)
     if not path or type(isfile) ~= "function" or not isfile(path) then
-        self:SaveConfig(target)
         return false
     end
 
@@ -9088,63 +9084,28 @@ function Library:AutoLoadConfig(fallback_name)
 end
 
 function Library:DeleteConfig(name)
-    if type(name) ~= "string" or name == "" then
-        return false
-    end
-
-    local path = self.ConfigsFolder .. "/" .. name .. ".txt"
-
-    if not isfile(path) then
-        return false
-    end
-
-    local ok = pcall(delfile, path)
-
-    if ok then
-        if self:GetAutoLoad() == name then
-            self:ClearAutoLoad()
-        end
-
-        self:RefreshConfigs()
-    end
-
-    return ok
-end
-
-local function RunAutoLoadOnce(library)
-    if library._AutoLoadRan then
-        return false
-    end
-    library._AutoLoadRan = true
-
-    local autoload_file = library.AutoLoadFile or "sleepless/autoload.txt"
-    local configs_folder = library.ConfigsFolder or "sleepless/Configs"
-
-    if type(isfile) ~= "function" or not isfile(autoload_file) then
-        return false
-    end
-
-    local ok, raw = pcall(readfile, autoload_file)
-    if not ok or type(raw) ~= "string" then
-        return false
-    end
-
-    local clean = raw:gsub("%.txt$", ""):match("^%s*(.-)%s*$")
+    local clean = sanitize_config_name(name)
     if clean == "" then
         return false
     end
 
-    local cfg_path = configs_folder .. "/" .. clean .. ".txt"
-    if not isfile(cfg_path) then
+    local path = get_config_file_path(self, clean)
+    if not path or type(isfile) ~= "function" or not isfile(path) or type(delfile) ~= "function" then
         return false
     end
 
-    return library:LoadConfig(clean)
-end
+    local ok = pcall(delfile, path) == true
+    if ok then
+        if self:GetAutoLoad() == clean then
+            self:ClearAutoLoad()
+        end
+        if self.CurrentWindow and type(self.CurrentWindow.RefreshConfigs) == "function" then
+            self.CurrentWindow:RefreshConfigs()
+        end
+    end
 
-task.defer(function()
-    RunAutoLoadOnce(Library)
-end)
+    return ok
+end
 
 function Library:DeleteTheme(name)
     if type(name) ~= "string" or name == "" then
@@ -9152,58 +9113,21 @@ function Library:DeleteTheme(name)
     end
 
     local path = self.ThemesFolder .. "/" .. name .. ".th"
-
-    if not isfile(path) then
+    if type(isfile) ~= "function" or not isfile(path) or type(delfile) ~= "function" then
         return false
     end
 
-    local ok = pcall(delfile, path)
-
+    local ok = pcall(delfile, path) == true
     if ok then
         if self:GetAutoLoadTheme() == name then
             self:ClearAutoLoadTheme()
         end
-
-        self:RefreshThemes()
+        if self.CurrentWindow and type(self.CurrentWindow.RefreshThemes) == "function" then
+            self.CurrentWindow:RefreshThemes()
+        end
     end
 
     return ok
-end
-
-function Library:SetAutoLoad(name)
-    if type(name) ~= "string" or name == "" then
-        return false
-    end
-
-    if not isfolder("sleepless") then makefolder("sleepless") end
-
-    return pcall(writefile, self.AutoLoadFile, name)
-end
-
-function Library:GetAutoLoad()
-    if not isfile(self.AutoLoadFile) then
-        return nil
-    end
-
-    local ok, content = pcall(readfile, self.AutoLoadFile)
-
-    if not ok or not content then
-        return nil
-    end
-
-    content = content:gsub("%s+$", "")
-
-    if content == "" then
-        return nil
-    end
-
-    return content
-end
-
-function Library:ClearAutoLoad()
-    if isfile(self.AutoLoadFile) then
-        pcall(delfile, self.AutoLoadFile)
-    end
 end
 
 function Library:SetAutoLoadTheme(name)
