@@ -9698,29 +9698,183 @@ end
 
 
 
+
+Library.Flags = Library.Flags or (type(flags) == "table" and flags) or {}
+Library.Toggles = Library.Toggles or {}
+Library.Options = Library.Options or {}
+Library.Elements = Library.Elements or {}
+Library.Windows = Library.Windows or {}
+Library.CurrentWindow = Library.CurrentWindow or nil
+
+Library.RootFolder = Library.RootFolder or "sleepless"
+Library.ConfigsFolder = Library.ConfigsFolder or (Library.RootFolder .. "/Configs")
+Library.ThemesFolder = Library.ThemesFolder or (Library.RootFolder .. "/Theme")
+Library.AutoLoadFile = Library.AutoLoadFile or (Library.ConfigsFolder .. "/autoload.txt")
+Library.AutoLoadThemeFile = Library.AutoLoadThemeFile or (Library.ThemesFolder .. "/autoload_theme.txt")
+
+
+local function is_color3(value)
+    return typeof(value) == "Color3"
+end
+
+local config_encode
+local config_decode
+
+config_encode = function(value)
+    if type(encode_value) == "function" then
+        local ok, out = pcall(encode_value, value)
+        if ok and out ~= nil then
+            return out
+        end
+    end
+
+    if is_color3(value) then
+        return { _c3 = true, R = value.R, G = value.G, B = value.B }
+    end
+
+    if type(value) == "table" then
+        local out = {}
+        for key, item in value do
+            out[key] = config_encode(item)
+        end
+        return out
+    end
+
+    return value
+end
+
+config_decode = function(value)
+    if type(decode_value) == "function" then
+        local ok, out = pcall(decode_value, value)
+        if ok and out ~= nil then
+            return out
+        end
+    end
+
+    if type(value) == "table" then
+        if value["_c3"] == true then
+            return Color3.new(value["R"] or 0, value["G"] or 0, value["B"] or 0)
+        end
+
+        local out = {}
+        for key, item in value do
+            out[key] = config_decode(item)
+        end
+        return out
+    end
+
+    return value
+end
+
+local function savable_value(value)
+    if value == nil then
+        return false
+    end
+
+    local kind = typeof(value)
+    return kind == "number" or kind == "string" or kind == "boolean" or kind == "table" or kind == "Color3"
+end
+
+local function is_internal_flag(flag)
+    return type(flag) ~= "string" or flag:sub(1, 1) == "!"
+end
+
+
+local function safe_clean_name(name)
+    if type(sanitize_config_name) == "function" then
+        local ok, out = pcall(sanitize_config_name, name)
+        if ok and type(out) == "string" then
+            return out
+        end
+    end
+
+    local clean = tostring(name or ""):gsub("%.txt$", ""):gsub('[\\/:*?"<>|]', "_")
+    return (clean:match("^%s*(.-)%s*$") or "")
+end
+
+local function safe_config_dirs(library)
+    if type(ensure_config_dirs) == "function" then
+        local ok, root, config_dir, autoload_file = pcall(ensure_config_dirs, library)
+        if ok and type(config_dir) == "string" then
+            return root, config_dir, autoload_file
+        end
+    end
+
+    local root = library.RootFolder or "sleepless"
+    local config_dir = library.ConfigsFolder or (root .. "/Configs")
+    local autoload_file = library.AutoLoadFile or (root .. "/autoload.txt")
+
+    if type(makefolder) == "function" then
+        if type(isfolder) ~= "function" or not isfolder(root) then pcall(makefolder, root) end
+        if type(isfolder) ~= "function" or not isfolder(config_dir) then pcall(makefolder, config_dir) end
+        if type(isfolder) ~= "function" or not isfolder(library.ThemesFolder) then pcall(makefolder, library.ThemesFolder) end
+    end
+
+    return root, config_dir, autoload_file
+end
+
+local function safe_config_path(library, clean)
+    if type(get_config_file_path) == "function" then
+        local ok, path = pcall(get_config_file_path, library, clean)
+        if ok and type(path) == "string" then
+            return path
+        end
+    end
+
+    local _, config_dir = safe_config_dirs(library)
+    return config_dir .. "/" .. clean .. ".txt"
+end
+
+local function element_for_flag(library, flag)
+    return (library.Elements and library.Elements[flag])
+        or (library.Toggles and library.Toggles[flag])
+        or (library.Options and library.Options[flag])
+        or nil
+end
+
+
 function Library:GetFlag(flag)
-    return self.Flags[flag]
+    local values = self.Flags
+    if values == nil and type(flags) == "table" then
+        values = flags
+    end
+    return values and values[flag] or nil
 end
 
 function Library:SetFlag(flag, value)
-    self.Flags[flag] = value
+    local values = self.Flags
+    if values == nil and type(flags) == "table" then
+        values = flags
+    end
+    if values ~= nil then
+        values[flag] = value
+    end
 
-    local el = self.Elements[flag]
-    if el then
-        if rawget(el, "toggle_flag") == flag then
-            el:set_toggle(value)
-        elseif rawget(el, "slider_flag") == flag then
-            el:set_slider(value)
-        elseif rawget(el, "dropdown_flag") == flag then
-            el:set_dropdown(value)
-        elseif rawget(el, "color_flag") == flag then
-            el:set_colorpicker(value)
-        elseif rawget(el, "transparency_flag") == flag then
-            el:set_colorpicker_transparency(value)
-        elseif rawget(el, "textbox_flag") == flag then
-            el:set_textbox(value)
-        elseif rawget(el, "keybind_flag") == flag then
-            el:set_key(value)
+    local el = element_for_flag(self, flag)
+
+    if el ~= nil then
+        local ok = pcall(function()
+            if rawget(el, "toggle_flag") == flag and el.set_toggle then
+                el:set_toggle(value)
+            elseif rawget(el, "slider_flag") == flag and el.set_slider then
+                el:set_slider(value)
+            elseif rawget(el, "dropdown_flag") == flag and el.set_dropdown then
+                el:set_dropdown(value)
+            elseif rawget(el, "color_flag") == flag and el.set_colorpicker then
+                el:set_colorpicker(value)
+            elseif rawget(el, "transparency_flag") == flag and el.set_colorpicker_transparency then
+                el:set_colorpicker_transparency(value)
+            elseif rawget(el, "textbox_flag") == flag and el.set_textbox then
+                el:set_textbox(value)
+            elseif rawget(el, "keybind_flag") == flag and el.set_key then
+                el:set_key(value)
+            elseif el.set_value then
+                el:set_value(value)
+            end
+        end)
+
+        if not ok and el.set_value then
+            pcall(el.set_value, el, value)
         end
     end
 
@@ -9747,8 +9901,11 @@ function Library:Notify(notify)
         text = notify
     end
 
-    if self.CurrentWindow then
-        self.CurrentWindow.Menu["new_notification"](text, kind, duration, nil, title)
+    if self.CurrentWindow and self.CurrentWindow.Menu then
+        local menu = self.CurrentWindow.Menu
+        if type(menu["new_notification"]) == "function" then
+            pcall(menu["new_notification"], text, kind, duration, nil, title)
+        end
     end
 end
 
@@ -9762,57 +9919,32 @@ function Library:SetNotifySide(side)
     self.NotifySide = side
 
     for _, win in pairs(self.Windows or {}) do
-        win.Menu["set_notify_side"](side)
+        if win.Menu and type(win.Menu["set_notify_side"]) == "function" then
+            pcall(win.Menu["set_notify_side"], side)
+        end
     end
 end
 
 function Library:UpdateColorsUsingRegistry()
     for _, win in pairs(self.Windows or {}) do
-        if win.apply_scheme then
-            win.apply_scheme()
+        if type(win.apply_scheme) == "function" then
+            pcall(win.apply_scheme, win)
         end
     end
-end
-local function safe_clean_name(name)
-    if type(sanitize_config_name) == "function" then
-        return sanitize_config_name(name)
-    end
-    local clean = tostring(name or ""):gsub("%.txt$", ""):gsub("[\\/:*?\"<>|]", "_")
-    return (clean:match("^%s*(.-)%s*$") or "")
-end
-
-local function safe_config_dirs(library)
-    if type(ensure_config_dirs) == "function" then
-        return ensure_config_dirs(library)
-    end
-    local root = library.RootFolder or "sleepless"
-    local config_dir = library.ConfigsFolder or (root .. "/Configs")
-    local autoload_file = library.AutoLoadFile or (root .. "/autoload.txt")
-    if type(makefolder) == "function" then
-        if type(isfolder) ~= "function" or not isfolder(root) then pcall(makefolder, root) end
-        if type(isfolder) ~= "function" or not isfolder(config_dir) then pcall(makefolder, config_dir) end
-    end
-    return root, config_dir, autoload_file
-end
-
-local function safe_config_path(library, clean)
-    if type(get_config_file_path) == "function" then
-        return get_config_file_path(library, clean)
-    end
-    local _, config_dir = safe_config_dirs(library)
-    return config_dir .. "/" .. clean .. ".txt"
 end
 
 function Library:ToggleKeybind()
     if self.CurrentWindow then
         local current_menu = self.CurrentWindow.Menu
-        if current_menu and current_menu["keybinds_shown"] then
-            current_menu:hide_keybinds()
-        elseif current_menu then
-            current_menu:show_keybinds()
+        if current_menu and current_menu["keybinds_shown"] and type(current_menu.hide_keybinds) == "function" then
+            pcall(current_menu.hide_keybinds, current_menu)
+        elseif current_menu and type(current_menu.show_keybinds) == "function" then
+            pcall(current_menu.show_keybinds, current_menu)
         end
     end
 end
+
+
 
 function Library:GetConfigs()
     local list = {}
@@ -9836,9 +9968,10 @@ end
 
 function Library:GetThemes()
     local list = {}
+    local themes_folder = self.ThemesFolder
 
-    if type(self.ThemesFolder) == "string" and type(isfolder) == "function" and isfolder(self.ThemesFolder) and type(listfiles) == "function" then
-        local ok, files = pcall(listfiles, self.ThemesFolder)
+    if type(themes_folder) == "string" and type(isfolder) == "function" and isfolder(themes_folder) and type(listfiles) == "function" then
+        local ok, files = pcall(listfiles, themes_folder)
         if ok and type(files) == "table" then
             for _, file in pairs(files) do
                 local name = tostring(file):match("([^/\\]+)%.th$")
@@ -9853,6 +9986,8 @@ function Library:GetThemes()
     return list
 end
 
+
+
 function Library:SaveConfig(name)
     local clean = safe_clean_name(name)
     if clean == "" then
@@ -9864,17 +9999,44 @@ function Library:SaveConfig(name)
         return false
     end
 
+    safe_config_dirs(self)
+
     local payload = {}
-    for flag, element in pairs(self.Elements or {}) do
-        local current = self.Flags and self.Flags[flag]
+
+    local function add_flag(flag, element)
+        if is_internal_flag(flag) then
+            return
+        end
+
+        local current = self:GetFlag(flag)
+
         if current == nil and type(element) == "table" then
-            current = element.Value
+            current = element["Value"]
         end
-        if current == nil and type(self.GetFlag) == "function" then
-            current = self:GetFlag(flag)
+
+        if current == nil and element ~= nil and type(element.GetValue) == "function" then
+            local ok, got = pcall(element.GetValue, element)
+            if ok then
+                current = got
+            end
         end
-        if current ~= nil then
-            payload[flag] = type(encode_value) == "function" and encode_value(current) or current
+
+        if savable_value(current) then
+            payload[flag] = config_encode(current)
+        end
+    end
+
+    for flag, element in pairs(self.Elements or {}) do
+        add_flag(flag, element)
+    end
+    for flag, element in pairs(self.Toggles or {}) do
+        if payload[flag] == nil then
+            add_flag(flag, element)
+        end
+    end
+    for flag, element in pairs(self.Options or {}) do
+        if payload[flag] == nil then
+            add_flag(flag, element)
         end
     end
 
@@ -9889,7 +10051,7 @@ function Library:SaveConfig(name)
 
     local wrote = pcall(writefile, path, encoded) == true
     if wrote then
-        self:RefreshConfigs()
+        pcall(function() self:RefreshConfigs() end)
     end
 
     return wrote
@@ -9921,14 +10083,36 @@ function Library:LoadConfig(name)
     end
 
     for flag, value in pairs(data) do
-        if self.Elements and self.Elements[flag] then
-            local decoded = type(decode_value) == "function" and decode_value(value) or value
+        if is_internal_flag(flag) then
+            continue
+        end
+
+        local decoded = config_decode(value)
+
+        if element_for_flag(self, flag) ~= nil then
             self:SetFlag(flag, decoded)
+        elseif self.Flags ~= nil then
+            self.Flags[flag] = decoded
         end
     end
 
     return true
 end
+
+function Library:OverrideConfig(name)
+    local clean = safe_clean_name(name)
+    if clean == "" then
+        return false
+    end
+
+    local path = safe_config_path(self, clean)
+    if not path or type(isfile) ~= "function" or not isfile(path) then
+        return false
+    end
+
+    return self:SaveConfig(clean)
+end
+
 
 function Library:SetAutoLoad(name)
     local clean = safe_clean_name(name)
@@ -9937,6 +10121,7 @@ function Library:SetAutoLoad(name)
     end
 
     local _, _, autoload_file = safe_config_dirs(self)
+
     local wrote_pointer = pcall(writefile, autoload_file, clean) == true
     if not wrote_pointer then
         return false
@@ -9952,7 +10137,7 @@ end
 
 function Library:GetAutoLoad()
     local _, _, autoload_file = safe_config_dirs(self)
-    local candidates = { autoload_file, "sleepless/autoload.txt" }
+    local candidates = { autoload_file, self.AutoLoadFile, "sleepless/autoload.txt" }
 
     for _, path in ipairs(candidates) do
         if type(path) == "string" and type(isfile) == "function" and isfile(path) and type(readfile) == "function" then
@@ -9971,11 +10156,12 @@ end
 
 function Library:ClearAutoLoad()
     local _, _, autoload_file = safe_config_dirs(self)
+
     if type(delfile) ~= "function" or type(isfile) ~= "function" then
         return
     end
 
-    for _, path in ipairs({ autoload_file, "sleepless/autoload.txt" }) do
+    for _, path in ipairs({ autoload_file, self.AutoLoadFile, "sleepless/autoload.txt" }) do
         if type(path) == "string" and isfile(path) then
             pcall(delfile, path)
         end
@@ -9989,12 +10175,15 @@ function Library:AutoLoadConfig(fallback_name)
     self._AutoloadDone = true
 
     local target = self:GetAutoLoad()
+
     if not target then
         target = safe_clean_name(fallback_name)
         if target == "" then
             return false
         end
-        self:SetAutoLoad(target)
+        if not self:SetAutoLoad(target) then
+            return false
+        end
     end
 
     local path = safe_config_path(self, target)
@@ -10004,6 +10193,7 @@ function Library:AutoLoadConfig(fallback_name)
 
     return self:LoadConfig(target)
 end
+
 
 function Library:DeleteConfig(name)
     local clean = safe_clean_name(name)
@@ -10021,7 +10211,7 @@ function Library:DeleteConfig(name)
         if self:GetAutoLoad() == clean then
             self:ClearAutoLoad()
         end
-        self:RefreshConfigs()
+        pcall(function() self:RefreshConfigs() end)
     end
 
     return ok
@@ -10043,11 +10233,12 @@ function Library:DeleteTheme(name)
         if self:GetAutoLoadTheme() == clean then
             self:ClearAutoLoadTheme()
         end
-        self:RefreshThemes()
+        pcall(function() self:RefreshThemes() end)
     end
 
     return ok
 end
+
 
 function Library:SetAutoLoadTheme(name)
     local clean = safe_clean_name(name)
@@ -10079,6 +10270,7 @@ function Library:ClearAutoLoadTheme()
     end
 end
 
+
 function Library:RefreshConfigs()
     for i = 1, #(self.Windows or {}) do
         local win = self.Windows[i]
@@ -10098,14 +10290,31 @@ function Library:RefreshThemes()
 end
 
 function Library:Unload()
-    if self.CurrentWindow and type(self.CurrentWindow.Destroy) == "function" then
-        self.CurrentWindow:Destroy()
+    if self._Unloaded then
+        return
     end
-    
-end
+    self._Unloaded = true
 
-if (menu and menu["dragging_viewport"]) or (Library and Library._viewport_dragging) then
-    return
+    self._viewport_dragging = false
+
+    local windows = self.Windows or {}
+    for i = #windows, 1, -1 do
+        local win = windows[i]
+        if type(win.Destroy) == "function" then
+            pcall(win.Destroy, win)
+        end
+        windows[i] = nil
+    end
+
+    if self.CurrentWindow and type(self.CurrentWindow.Destroy) == "function" then
+        pcall(self.CurrentWindow.Destroy, self.CurrentWindow)
+    end
+
+    self.CurrentWindow = nil
+
+    if _G ~= nil and type(_G["_SLEEPLESS"]) ~= nil then
+        pcall(function() _G["_SLEEPLESS"] = nil end)
+    end
 end
 
 return Library
