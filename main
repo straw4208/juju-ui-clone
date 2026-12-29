@@ -8075,17 +8075,20 @@ section["CreateToggle"] = make_toggle
             ["Filled"] = true,
             ["Visible"] = true
         })
-
-        local box = setmetatable({
+local box = setmetatable({
             ["parent"] = self["inside"],
             ["frame"] = holder,
             ["visible"] = true,
             ["total_y_size"] = 0,
-            ["elements"] = [],
+            ["elements"] = {},
             ["section"] = self,
             ["dependencies"] = {}
         }, {["__index"] = groupbox})
 
+
+
+
+        
         box["recalculate_size"] = function(self)
             local total = 0
             for _, el in self["elements"] do
