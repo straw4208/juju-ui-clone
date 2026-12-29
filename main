@@ -8460,7 +8460,7 @@ do
         return box
     end
 
-function groupbox:AddViewport(id_or_props, maybe_props)
+function section:AddViewport(id_or_props, maybe_props)
     local id, props
     if type(id_or_props) == "table" then
         props = id_or_props
@@ -8534,6 +8534,8 @@ function groupbox:AddViewport(id_or_props, maybe_props)
     local distance = 6
     local look_target = Vector3.zero
     local connections = {}
+    local dragging = false
+    local last_pos = nil
 
     local function track_conn(conn)
         if conn then
@@ -8783,9 +8785,6 @@ function groupbox:AddViewport(id_or_props, maybe_props)
         end
         self:recalculate_size()
     end
-
-    local dragging = false
-    local last_pos = nil
 
     track_conn(create_connection(viewport.InputBegan, function(input)
         if not interactive or not vp_api.visible then return end
