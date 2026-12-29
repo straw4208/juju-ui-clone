@@ -438,6 +438,8 @@ function Library:CreateWindow(config)
         favorites = {},
         initial_base_offset = 75,
         ordered_groups = {},
+        viewports = {},
+        dragging_viewport = false,
         theme = ""
     }
 
@@ -4034,29 +4036,46 @@ end
                 local fake_menu_position = frame["real_position"]
                 local abs = math["abs"]
 
-                moving = create_connection(menu["pointer_moved"], function()
-                    if not drag_frame["Visible"] then
-                        drag_frame["Visible"] = true
-                        tween(drag_frame, show_transparency, circular, out, 0.05)
-                        tween(drag_logo, show_transparency, circular, out, 0.05)
-                        tween(drag_inside, show_transparency, circular, out, 0.05)
+                local viewport_drag = menu["dragging_viewport"] == true
 
-                        drag_frame["Position"] = menu_position
-                        delay(0.02, function()
-                            if moving then
-                                frame["Visible"] = false
+                if not viewport_drag and menu["viewports"] then
+                    local check_position = vector2_new(mouse_position_x, mouse_position_y)
+
+                    for _, viewport_data in menu["viewports"] do
+                        if viewport_data and viewport_data["is_over"] and viewport_data["api"] and viewport_data["api"]["visible"] ~= false then
+                            if viewport_data["is_over"](check_position) then
+                                viewport_drag = true
+                                break
                             end
-                        end)
+                        end
                     end
+                end
 
-                    local new_mouse_position = get_mouse_position_cached()
-                    local new_position = udim2_new(0, fake_menu_position["X"] - (mouse_position_x - new_mouse_position["X"]), 0, fake_menu_position["Y"] - (mouse_position_y - new_mouse_position["Y"]))
+                if not viewport_drag then
+                    moving = create_connection(menu["pointer_moved"], function()
+                        if not drag_frame["Visible"] then
+                            drag_frame["Visible"] = true
+                            tween(drag_frame, show_transparency, circular, out, 0.05)
+                            tween(drag_logo, show_transparency, circular, out, 0.05)
+                            tween(drag_inside, show_transparency, circular, out, 0.05)
 
-                    if abs(menu_position["X"]["Offset"]-new_position["X"]["Offset"]) > 1.1 or abs(menu_position["Y"]["Offset"]-new_position["Y"]["Offset"]) > 1.1 then
-                        drag_frame["Position"] = new_position
-                        menu_position = new_position
-                    end
-                end)
+                            drag_frame["Position"] = menu_position
+                            delay(0.02, function()
+                                if moving then
+                                    frame["Visible"] = false
+                                end
+                            end)
+                        end
+
+                        local new_mouse_position = get_mouse_position_cached()
+                        local new_position = udim2_new(0, fake_menu_position["X"] - (mouse_position_x - new_mouse_position["X"]), 0, fake_menu_position["Y"] - (mouse_position_y - new_mouse_position["Y"]))
+
+                        if abs(menu_position["X"]["Offset"]-new_position["X"]["Offset"]) > 1.1 or abs(menu_position["Y"]["Offset"]-new_position["Y"]["Offset"]) > 1.1 then
+                            drag_frame["Position"] = new_position
+                            menu_position = new_position
+                        end
+                    end)
+                end
             else
                 for object, data in connections do
                     if not object["is_rendering"] then
@@ -4455,8 +4474,12 @@ end
                         end
 
                         for _, element in section["elements"] do
-                            for drawing_name, drawing in element["drawings"] do
-                                tween(drawing, menu_open and element_transparency_target(element, drawing_name) or hide_transparency, exponential, out, 0.18)
+                            local element_drawings = element["drawings"]
+
+                            if element_drawings then
+                                for drawing_name, drawing in element_drawings do
+                                    tween(drawing, menu_open and element_transparency_target(element, drawing_name) or hide_transparency, exponential, out, 0.18)
+                                end
                             end
                         end
                     end
@@ -4655,22 +4678,6 @@ end
             end
         end)
         actives["tab"] = tab
-
-        -- Expand only the selected parent tab when hide-until-chosen is enabled.
-        if _G.hideuntilchosen == true then
-            local parent_tab = tab["ParentTab"]
-            local root_tab = parent_tab or tab
-
-            for _, group in menu["ordered_groups"] do
-                if group["is_subtab_group"] then
-                    local should_expand = group["parent_tab"] == root_tab
-                    group["is_visible"] = should_expand
-                    group["current_height"] = should_expand and 15 or 0
-                end
-            end
-
-            menu.update_layout()
-        end
     end
 
     local group_header_height = 30
@@ -4717,27 +4724,17 @@ end
                     local tab_text = tab["text"]
                     local tab_text_frame = tab["text_frame"]
                     local new_tab_y = base_tab_y + (tab_index-1)*tab_vertical_step
-                    local tab_x = group["is_subtab_group"] and 25 or 15
-                    local new_tab_position = udim2_new(0, tab_x, 0, new_tab_y)
+                    local new_tab_position = udim2_new(0, 15, 0, new_tab_y)
 
                     tab["position"] = new_tab_position
                     if tab_text then
-                        local target_position = actives["tab"] == tab and udim2_new(0, tab_x + 5, 0, new_tab_y) or new_tab_position
-                        if group["is_subtab_group"] and _G.hideuntilchosen == true then
-                            tween(tab_text, {["tween_position"] = target_position}, circular, out, menu["tab_transition"] or 0.2)
-                        else
-                            tab_text["Position"] = target_position
-                        end
+                        tab_text["Position"] = actives["tab"] == tab and udim2_new(0, 20, 0, new_tab_y) or new_tab_position
                     end
                     if tab["icon_drawing"] then
                         tab["icon_drawing"]["Position"] = new_tab_position
                     end
                     if tab_text_frame then
-                        if group["is_subtab_group"] and _G.hideuntilchosen == true then
-                            tween(tab_text_frame, {["tween_position"] = new_tab_position}, circular, out, menu["tab_transition"] or 0.2)
-                        else
-                            tab_text_frame["Position"] = new_tab_position
-                        end
+                        tab_text_frame["Position"] = new_tab_position
                         if tab_text then
                             tab_text_frame["Size"] = udim2_new(0, 70, 0, tab_text["TextBounds"]["Y"])
                         end
@@ -4855,6 +4852,28 @@ end
             if self["icon_drawing"] then self["icon_drawing"]:Destroy() end
             for _, section in self["sections"] do
                 section:destroy()
+            end
+
+            if self["OrderedSubTabs"] then
+                for _, subtab in self["OrderedSubTabs"] do
+                    if subtab and subtab["destroy"] then
+                        pcall(subtab["destroy"], subtab)
+                    end
+                end
+                self["OrderedSubTabs"] = {}
+                self["SubTabs"] = {}
+            end
+
+            if window and window.Tabs and window.Tabs[name] == self then
+                window.Tabs[name] = nil
+            end
+            if window and window.OrderedTabs then
+                for i = #window.OrderedTabs, 1, -1 do
+                    if window.OrderedTabs[i] == self then
+                        remove(window.OrderedTabs, i)
+                        break
+                    end
+                end
             end
 
             self["group"]:remove_tab(name)
@@ -4996,11 +5015,12 @@ end
 
         local tab_frame = tab["frame"]
         local y_position = y_position or 0
+        local base_offset = tab["section_offset_y"] or 0
 
         local section_border = drawing_proxy["new"]("Image", {
             ["Parent"] = tab_frame,
-            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, y_position, y_position ~= 0 and 10 or 0),
-            ["Size"] = udim2_new(0.5, -5, size, y_position ~= 0 and - 10 or 0),
+            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, y_position, (y_position ~= 0 and 10 or 0) + base_offset),
+            ["Size"] = udim2_new(0.5, -5, size, (y_position ~= 0 and - 10 or 0) - base_offset),
             ["Color"] = menu["colors"]["border"],
             ["Transparency"] = 1,
             ["Rounding"] = radius,
@@ -5091,11 +5111,12 @@ end
         }, panel_section)
 
         local tab_frame = tab["frame"]
+        local base_offset = tab["section_offset_y"] or 0
 
         local section_border = drawing_proxy["new"]("Image", {
             ["Parent"] = tab_frame,
-            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, 0),
-            ["Size"] = udim2_new(0.5, -5, 1, 0),
+            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, base_offset),
+            ["Size"] = udim2_new(0.5, -5, 1, -base_offset),
             ["Color"] = menu["colors"]["border"],
             ["Transparency"] = 1,
             ["Rounding"] = radius,
@@ -7020,12 +7041,39 @@ end
             drawings["shadow"]["Color"] = colors["shadow"]
         end
 
-        for name, group in menu["groups"] do
+        for _, group in menu["ordered_groups"] do
             group["text"]["Color"] = colors["accent"]
             group["line"]["Color"] = colors["accent"]
 
             for name, tab in group["tabs"] do
-                tab["text"]["Color"] = actives["tab"] == tab and colors["active_text"] or colors["inactive_text"]
+                if tab["text"] then
+                    tab["text"]["Color"] = actives["tab"] == tab and colors["active_text"] or colors["inactive_text"]
+                end
+
+                if tab["subtab_bar"] then
+                    if tab["subtab_line"] then
+                        tab["subtab_line"]["Color"] = colors["border"]
+                    end
+
+                    local active_subtab = tab["active_subtab"]
+
+                    for _, subtab in tab["OrderedSubTabs"] do
+                        local is_active = subtab == active_subtab
+
+                        if subtab["pill_border"] then
+                            subtab["pill_border"]["Color"] = is_active and colors["highlighted"] or colors["border"]
+                        end
+                        if subtab["pill_inside"] then
+                            subtab["pill_inside"]["Color"] = is_active and colors["highlighted"] or colors["section"]
+                        end
+                        if subtab["pill_text"] then
+                            subtab["pill_text"]["Color"] = is_active and colors["active_text"] or colors["inactive_text"]
+                        end
+                        if subtab["pill_icon"] then
+                            subtab["pill_icon"]["Color"] = colors["image"]
+                        end
+                    end
+                end
 
                 for _, section in tab["sections"] do
                     section["border"]["Color"] = colors["border"]
@@ -7043,6 +7091,11 @@ end
 
                     for _, element in section["elements"] do
                         local drawings = element["drawings"]
+
+                        if not drawings then
+                            continue
+                        end
+
                         local toggle_flag = element["toggle_flag"]
 
                         drawings["text"]["Color"] = (toggle_flag and flags[toggle_flag]) and colors["active_text"] or colors["inactive_text"]
@@ -7094,6 +7147,10 @@ end
                 local element = settings["elements"][i]
                 local drawings = element["drawings"]
                 local toggle_flag = element["toggle_flag"]
+
+                if not drawings then
+                    continue
+                end
 
                 if drawings["text"] then
                     drawings["text"]["Color"] = (toggle_flag and flags[toggle_flag]) and colors["active_text"] or colors["inactive_text"]
@@ -7688,56 +7745,15 @@ do
         el["on_change"] = el["on_change"] or signal["new"]()
     end
 
-    function obsidian_tab:AddSubTab(name, icon, subTabs)
-        local sub = window:AddTab(name, icon, subTabs)
-        sub.Parent = self
-        self.SubTabs[name] = sub
-
-        if _G.hideuntilchosen == true then
-            -- Keep the sub-tab as its own layout group so it can expand below
-            -- its parent without changing the normal tab implementation.
-            local sub_group = sub["group"]
-            sub["ParentTab"] = self
-            sub_group["is_subtab_group"] = true
-            sub_group["parent_tab"] = self
-
-            local active_tab = actives["tab"]
-            local parent_is_active = active_tab == self or (active_tab and active_tab["ParentTab"] == self)
-            sub_group["is_visible"] = parent_is_active
-            sub_group["current_height"] = parent_is_active and 15 or 0
-
-            -- Place this sub-tab group immediately after its parent and any
-            -- existing siblings, rather than leaving it at the bottom.
-            local ordered_groups = menu["ordered_groups"]
-            for i = #ordered_groups, 1, -1 do
-                if ordered_groups[i] == sub_group then
-                    table.remove(ordered_groups, i)
-                    break
-                end
-            end
-
-            local insert_index = nil
-            for i, group in ordered_groups do
-                if group == self["group"] then
-                    insert_index = i + 1
-                elseif group["is_subtab_group"] and group["parent_tab"] == self then
-                    insert_index = i + 1
-                end
-            end
-
-            if insert_index then
-                table.insert(ordered_groups, insert_index, sub_group)
-            else
-                ordered_groups[#ordered_groups + 1] = sub_group
-            end
-
-            menu.update_layout()
-        end
-
-        return sub
+    function obsidian_tab:AddSubTab(name, icon)
+        return window:AddSubTab(self, name, icon)
     end
 
-function obsidian_tab:AddLeftGroupbox(name)
+    function obsidian_tab:EnableSubTabs()
+        return window:EnableSubTabs(self)
+    end
+
+    function obsidian_tab:AddLeftGroupbox(name)
         return self:AddGroupbox(name, 1)
     end
 
@@ -7745,85 +7761,30 @@ function obsidian_tab:AddLeftGroupbox(name)
         return self:AddGroupbox(name, 2)
     end
 
-    local function resolve_groupbox_container(target)
-        if type(target) == "table" then
-            if target.ParentTab and target.frame then
-                return target.frame, 0
-            end
-            if target.ActiveSubTab and target.SubTabs and target.SubTabs[target.ActiveSubTab] then
-                local sub = target.SubTabs[target.ActiveSubTab]
-                if sub and sub.frame then
-                    return sub.frame, 0
-                end
-            end
-            if target._subtab_content then
-                return target._subtab_content, 0
-            end
-            if target._subtab_bar then
-                return target["frame"], 36
-            end
-            return target["frame"], 0
-        end
-        return nil, 0
-    end
-
-    local function compute_side_y_offset(container, side, base_offset)
-        local y = base_offset or 0
-        local list = container and container._groupboxes
-        if type(list) ~= "table" then
-            return y
-        end
-        for _, gb in ipairs(list) do
-            if gb and gb.Side == side and gb.visible ~= false then
-                local h = (gb.border and gb.border["Size"] and gb.border["Size"].Y.Offset)
-                    or ((gb.total_y_size or 24) + 10)
-                y += h + 10
-            end
-        end
-        return y
-    end
-
     function obsidian_tab:AddGroupbox(name, side)
-        side = (side == 2) and 2 or 1
         local target = self
-
-        local parent_frame, top_offset = resolve_groupbox_container(target)
-        if not parent_frame then
-            local created = menu.create_group("")
-            created["text"]["Visible"] = false
-            created["line"]["Visible"] = false
-            created["current_height"] = 0
-
-            local fallback_tab = target:create_tab(name)
-            parent_frame = fallback_tab["frame"]
-            top_offset = 0
-        end
-
-        local start_y = compute_side_y_offset(parent_frame, side, top_offset)
+        local parent_frame = target["frame"]
+        local base_offset = target["section_offset_y"] or 0
 
         local new_groupbox = setmetatable({
             ["Tab"] = target,
             ["Name"] = name,
             ["Side"] = side,
-            ["parent_frame"] = parent_frame,
-            ["top_offset"] = top_offset,
             ["elements"] = {},
-            ["total_y_size"] = 24,
-            ["visible"] = true,
+            ["total_y_size"] = 24
         }, groupbox)
 
         local section_border = drawing_proxy["new"]("Image", {
             ["Parent"] = parent_frame,
-            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, start_y),
+            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, base_offset),
             ["Size"] = udim2_new(0.5, -5, 0, 34),
             ["Color"] = menu["colors"]["border"],
             ["Transparency"] = 1,
             ["Rounding"] = radius,
             ["Data"] = pixel_image_data,
             ["ZIndex"] = 2,
-            ["Visible"] = true,
+            ["Visible"] = true
         })
-
         local section_inside = drawing_proxy["new"]("Image", {
             ["Parent"] = section_border,
             ["Position"] = udim2_new(0, 1, 0, 0),
@@ -7833,9 +7794,8 @@ function obsidian_tab:AddLeftGroupbox(name)
             ["Rounding"] = radius,
             ["Data"] = pixel_image_data,
             ["ZIndex"] = 3,
-            ["Visible"] = true,
+            ["Visible"] = true
         })
-
         local section_line = drawing_proxy["new"]("Square", {
             ["Parent"] = section_inside,
             ["Size"] = udim2_new(0, 9, 0, 1),
@@ -7844,9 +7804,8 @@ function obsidian_tab:AddLeftGroupbox(name)
             ["Transparency"] = 0.5,
             ["Filled"] = true,
             ["ZIndex"] = 4,
-            ["Visible"] = true,
+            ["Visible"] = true
         })
-
         local section_label = drawing_proxy["new"]("Text", {
             ["Color"] = menu["colors"]["accent"],
             ["Transparency"] = 0.5,
@@ -7856,28 +7815,26 @@ function obsidian_tab:AddLeftGroupbox(name)
             ["Size"] = 12,
             ["Font"] = 1,
             ["ZIndex"] = 4,
-            ["Visible"] = true,
+            ["Visible"] = true
         })
-
-        local text_bounds = (section_label["TextBounds"] and section_label["TextBounds"]["X"] or 40) + 20
+        local text_bounds = section_label["TextBounds"]["X"]+20
         local section_line_two = drawing_proxy["new"]("Square", {
             ["Parent"] = section_inside,
             ["Position"] = udim2_new(0, text_bounds, 0, 0),
-            ["Size"] = udim2_new(1, -(text_bounds + 1), 0, 1),
+            ["Size"] = udim2_new(1, -(text_bounds+1), 0, 1),
             ["Color"] = menu["colors"]["accent"],
             ["Filled"] = true,
             ["Transparency"] = 0.5,
             ["ZIndex"] = 4,
-            ["Visible"] = true,
+            ["Visible"] = true
         })
-
         local element_holder = drawing_proxy["new"]("Square", {
             ["Parent"] = section_inside,
             ["Position"] = udim2_new(0, 10, 0, 10),
             ["Size"] = udim2_new(1, -20, 1, -20),
             ["Transparency"] = 0,
             ["Filled"] = true,
-            ["Visible"] = true,
+            ["Visible"] = true
         })
 
         new_groupbox["border"] = section_border
@@ -7887,33 +7844,25 @@ function obsidian_tab:AddLeftGroupbox(name)
         new_groupbox["line_two"] = section_line_two
         new_groupbox["holder"] = element_holder
         new_groupbox["frame"] = section_border
+        new_groupbox["visible"] = true
 
-        function new_groupbox:SetVisible(vis)
-            vis = vis == true
-            self.visible = vis
-            for _, key in ipairs({ "border", "inside", "line", "label", "line_two", "holder" }) do
-                local obj = self[key]
-                if type(obj) == "table" and obj.Visible ~= nil then
-                    obj.Visible = vis
-                elseif typeof(obj) == "Instance" and obj:IsA("GuiObject") then
-                    obj.Visible = vis
+        new_groupbox["recalculate_size"] = function(self)
+            local elements = self["elements"]
+            local total_size = 24
+
+            for i = 1, #elements do
+                local el = elements[i]
+                if el["visible"] then
+                    el["frame"]["Position"] = udim2_new(0, 10, 0, total_size)
+                    total_size += el["total_y_size"]
                 end
             end
-            for _, el in ipairs(self.elements) do
-                if type(el) == "table" then
-                    if type(el.SetVisible) == "function" then
-                        pcall(function() el:SetVisible(vis) end)
-                    elseif el.frame and el.frame.Visible ~= nil then
-                        el.frame.Visible = vis
-                    end
-                end
-            end
-            if self.parent_frame and self.parent_frame._reflow_groupboxes then
-                self.parent_frame:_reflow_groupboxes()
-            end
+
+            self["border"]["Size"] = udim2_new(0.5, -5, 0, total_size + 10)
+            self["total_y_size"] = total_size
         end
 
-        function new_groupbox:create_element(info, elements, fake)
+        new_groupbox["create_element"] = function(self, info, elements, fake)
             local new_element, total_y_size = element["new"]({
                 ["text"] = info["name"],
                 ["parent"] = self["inside"],
@@ -7921,7 +7870,7 @@ function obsidian_tab:AddLeftGroupbox(name)
                 ["fake"] = fake,
                 ["old_visible"] = true,
                 ["section"] = self,
-                ["tip"] = info["tip"],
+                ["tip"] = info["tip"]
             }, elements)
 
             self["elements"][#self["elements"] + 1] = new_element
@@ -7930,57 +7879,18 @@ function obsidian_tab:AddLeftGroupbox(name)
             return new_element, total_y_size
         end
 
-        function new_groupbox:destroy()
-            for _, el in ipairs(self["elements"]) do
-                if type(el) == "table" then
-                    if type(el.Destroy) == "function" then
-                        pcall(function() el:Destroy() end)
-                    elseif type(el.remove) == "function" then
-                        pcall(function() el:remove() end)
-                    end
-                end
+        new_groupbox["destroy"] = function(self)
+            for _, el in self["elements"] do
+                el:remove()
             end
-            if self["border"] then
-                if type(self["border"].Destroy) == "function" then
-                    pcall(function() self["border"]:Destroy() end)
-                elseif type(self["border"].Remove) == "function" then
-                    pcall(function() self["border"]:Remove() end)
-                end
-            end
-            local list = self.parent_frame and self.parent_frame._groupboxes
-            if type(list) == "table" then
-                for i = #list, 1, -1 do
-                    if list[i] == self then
-                        table.remove(list, i)
-                        break
-                    end
-                end
-            end
-            if self.parent_frame and self.parent_frame._reflow_groupboxes then
-                self.parent_frame:_reflow_groupboxes()
-            end
+            pcall(function()
+                section_border:Destroy()
+            end)
         end
 
-        parent_frame._groupboxes = parent_frame._groupboxes or {}
-        parent_frame._groupboxes[#parent_frame._groupboxes + 1] = new_groupbox
-
-        function parent_frame:_reflow_groupboxes()
-            local y_by_side = { [1] = top_offset or 0, [2] = top_offset or 0 }
-            for _, gb in ipairs(self._groupboxes) do
-                if gb.visible ~= false then
-                    local s = (gb.Side == 2) and 2 or 1
-                    local x_scale = (s == 1) and 0 or 0.5
-                    local x_off = (s == 1) and 0 or 5
-                    gb.border["Position"] = udim2_new(x_scale, x_off, 0, y_by_side[s])
-                    local h = (gb.border["Size"] and gb.border["Size"].Y.Offset) or ((gb.total_y_size or 24) + 10)
-                    y_by_side[s] += h + 10
-                end
-            end
-        end
-
+        target["groupbox"] = new_groupbox
         target.Groupboxes = target.Groupboxes or {}
         target.Groupboxes[name] = new_groupbox
-        target["groupbox"] = new_groupbox
 
         return new_groupbox
     end
@@ -7991,21 +7901,14 @@ function obsidian_tab:AddLeftGroupbox(name)
 
         for i = 1, #elements do
             local el = elements[i]
-            if el and el["visible"] ~= false then
-                local el_frame = el["frame"]
-                if el_frame and el_frame["Position"] ~= nil then
-                    el_frame["Position"] = udim2_new(0, 10, 0, total_size)
-                end
-                total_size += (el["total_y_size"] or 0)
+            if el["visible"] then
+                el["frame"]["Position"] = udim2_new(0, 10, 0, total_size)
+                total_size += el["total_y_size"]
             end
         end
 
         self["border"]["Size"] = udim2_new(0.5, -5, 0, total_size + 10)
         self["total_y_size"] = total_size
-
-        if self.parent_frame and self.parent_frame._reflow_groupboxes then
-            self.parent_frame:_reflow_groupboxes()
-        end
     end
     
 
@@ -8856,6 +8759,13 @@ local function vp_attach_viewport(target_table)
             section = self,
         }
 
+        if menu and menu["viewports"] then
+            menu["viewports"][vp_api] = {
+                ["api"] = vp_api,
+                ["is_over"] = is_over_viewport
+            }
+        end
+
         function vp_api:SetObject(obj, clone_override)
             clear_world_objects()
             if typeof(obj) == "Instance" then
@@ -8996,7 +8906,14 @@ end
             if fallback_gui then
                 fallback_gui.Enabled = vp_api.visible
             end
-            if not vp_api.visible then dragging = false; last_pos = nil end
+            if not vp_api.visible then
+                dragging = false
+                last_pos = nil
+                menu["dragging_viewport"] = false
+                if Library then
+                    Library["_viewport_dragging"] = false
+                end
+            end
             if type(self.recalculate_size) == "function" then
                 self:recalculate_size()
             end
@@ -9008,6 +8925,15 @@ end
                 local c = connections[i]
                 if c and c.Disconnect then pcall(function() c:Disconnect() end) end
                 connections[i] = nil
+            end
+            if menu and menu["viewports"] then
+                menu["viewports"][vp_api] = nil
+            end
+            if menu then
+                menu["dragging_viewport"] = false
+            end
+            if Library then
+                Library["_viewport_dragging"] = false
             end
             clear_world_objects()
             if owns_cam and cam then pcall(function() cam:Destroy() end) end
@@ -9032,6 +8958,10 @@ end
             if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
                 dragging = true
                 last_pos = Vector2.new(input.Position.X, input.Position.Y)
+                menu["dragging_viewport"] = true
+                if Library then
+                    Library["_viewport_dragging"] = true
+                end
             end
         end))
 
@@ -9040,12 +8970,20 @@ end
             if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
                 dragging = false
                 last_pos = nil
+                menu["dragging_viewport"] = false
+                if Library then
+                    Library["_viewport_dragging"] = false
+                end
             end
         end))
 
         track_conn(create_connection(user_input_service.WindowFocusReleased, function()
             dragging = false
             last_pos = nil
+            menu["dragging_viewport"] = false
+            if Library then
+                Library["_viewport_dragging"] = false
+            end
         end))
 
         track_conn(create_connection(user_input_service.InputChanged, function(input)
@@ -9099,19 +9037,272 @@ if groupbox then
     groupbox.AddViewport = section.AddViewport
 end
 
-local function set_viewport_dragging(state)
-    dragging = state == true
-    if menu then
-        menu["dragging_viewport"] = dragging
-    end
-    if Library then
-        Library._viewport_dragging = dragging
-    end
-    if not dragging then
-        last_pos = nil
-    end
-end
+    local subtab_bar_height = 24
+    local subtab_content_offset = 34
 
+    local function build_subtab_row(tab)
+        if not tab or tab["subtab_bar"] then
+            return tab
+        end
+
+        tab["subtabs_enabled"] = true
+        tab["SubTabs"] = tab["SubTabs"] or {}
+        tab["OrderedSubTabs"] = tab["OrderedSubTabs"] or {}
+        tab["subtab_x"] = 0
+
+        tab["subtab_bar"] = drawing_proxy["new"]("Square", {
+            ["Parent"] = tab["frame"],
+            ["Position"] = udim2_new(0, 4, 0, 2),
+            ["Size"] = udim2_new(1, -8, 0, subtab_bar_height),
+            ["Transparency"] = 0,
+            ["Filled"] = true,
+            ["Visible"] = true
+        })
+
+        tab["subtab_line"] = drawing_proxy["new"]("Square", {
+            ["Parent"] = tab["frame"],
+            ["Position"] = udim2_new(0, 4, 0, 2 + subtab_bar_height + 2),
+            ["Size"] = udim2_new(1, -8, 0, 1),
+            ["Color"] = menu["colors"]["border"],
+            ["Filled"] = true,
+            ["Transparency"] = 0.5,
+            ["Visible"] = true
+        })
+
+        tab["subtab_content_offset"] = subtab_content_offset
+        tab["section_offset_y"] = subtab_content_offset
+
+        return tab
+    end
+
+    local function set_active_subtab(tab, subtab)
+        if not tab then return end
+
+        local current = tab["active_subtab"]
+        if current == subtab then return end
+
+        if current then
+            current["content"]["Visible"] = false
+            if current["pill_inside"] then
+                tween(current["pill_inside"], {["Color"] = menu["colors"]["section"]}, circular, out, 0.15)
+            end
+            if current["pill_border"] then
+                tween(current["pill_border"], {["Color"] = menu["colors"]["border"]}, circular, out, 0.15)
+            end
+            if current["pill_text"] then
+                tween(current["pill_text"], {["Color"] = menu["colors"]["inactive_text"]}, circular, out, 0.15)
+            end
+        end
+
+        if subtab then
+            subtab["content"]["Visible"] = true
+            if subtab["pill_inside"] then
+                tween(subtab["pill_inside"], {["Color"] = menu["colors"]["highlighted"]}, circular, out, 0.15)
+            end
+            if subtab["pill_border"] then
+                tween(subtab["pill_border"], {["Color"] = menu["colors"]["highlighted"]}, circular, out, 0.15)
+            end
+            if subtab["pill_text"] then
+                tween(subtab["pill_text"], {["Color"] = menu["colors"]["active_text"]}, circular, out, 0.15)
+            end
+        end
+
+        tab["active_subtab"] = subtab
+    end
+
+    function window:EnableSubTabs(tab)
+        return build_subtab_row(tab)
+    end
+
+    function window:AddSubTab(tab, name, icon)
+        if not tab then return nil end
+
+        build_subtab_row(tab)
+
+        name = tostring(name or "SubTab")
+
+        if tab["SubTabs"][name] then
+            return tab["SubTabs"][name]
+        end
+
+        local parent_group = tab["group"]
+
+        if not parent_group or not parent_group["tabs"] then
+            return nil
+        end
+
+        window["subtab_count"] = (window["subtab_count"] or 0) + 1
+        local registry_key = "sub_" .. tostring(window["subtab_count"]) .. "_" .. name
+
+        local content_offset = tab["subtab_content_offset"] or subtab_content_offset
+
+        local content = drawing_proxy["new"]("Square", {
+            ["Parent"] = tab["frame"],
+            ["Position"] = udim2_new(0, 0, 0, content_offset),
+            ["Size"] = udim2_new(1, 0, 1, -content_offset),
+            ["Transparency"] = 0,
+            ["Filled"] = true,
+            ["Visible"] = false
+        })
+
+        local pill_text = drawing_proxy["new"]("Text", {
+            ["Parent"] = tab["subtab_bar"],
+            ["Position"] = udim2_new(0, 0, 0, 6),
+            ["Text"] = name:sub(1, 16),
+            ["Size"] = 11,
+            ["Font"] = 1,
+            ["Color"] = menu["colors"]["inactive_text"],
+            ["ZIndex"] = 6,
+            ["Visible"] = true
+        })
+
+        local text_left = 8
+        local pill_width = pill_text["TextBounds"]["X"] + 16
+
+        if icon then
+            text_left = 18
+            pill_width += 10
+        end
+
+        local pill_x = tab["subtab_x"] or 0
+
+        local pill_border = drawing_proxy["new"]("Image", {
+            ["Parent"] = tab["subtab_bar"],
+            ["Position"] = udim2_new(0, pill_x, 0, 3),
+            ["Size"] = udim2_new(0, pill_width, 0, 18),
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 4,
+            ["Visible"] = true
+        })
+        local pill_inside = drawing_proxy["new"]("Image", {
+            ["Parent"] = pill_border,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["Color"] = menu["colors"]["section"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 5,
+            ["Visible"] = true
+        })
+
+        pill_text["Position"] = udim2_new(0, pill_x + text_left, 0, 6)
+
+        local pill_icon = nil
+
+        if icon then
+            local icon_data = "star"
+            pcall(function()
+                icon_data = icon_aliases[icon:lower()] or "star"
+            end)
+
+            pill_icon = drawing_proxy["new"]("Image", {
+                ["Parent"] = tab["subtab_bar"],
+                ["Position"] = udim2_new(0, pill_x + 5, 0, 7),
+                ["Size"] = udim2_new(0, 10, 0, 10),
+                ["Color"] = menu["colors"]["image"],
+                ["Data"] = icon_data,
+                ["Transparency"] = 0.5,
+                ["ZIndex"] = 6,
+                ["Visible"] = true
+            })
+        end
+
+        tab["subtab_x"] = pill_x + pill_width + 6
+
+        local subtab = {
+            ["Name"] = name,
+            ["Icon"] = icon,
+            ["frame"] = content,
+            ["sections"] = {},
+            ["group"] = parent_group,
+            ["name"] = registry_key,
+            ["section_offset_y"] = 0,
+            ["SubTabs"] = {},
+            ["OrderedSubTabs"] = {},
+            ["Groupboxes"] = {},
+            ["Parent"] = tab,
+            ["Window"] = window,
+            ["IsSubTab"] = true,
+            ["content"] = content,
+            ["pill_border"] = pill_border,
+            ["pill_inside"] = pill_inside,
+            ["pill_text"] = pill_text,
+            ["pill_icon"] = pill_icon
+        }
+
+        for key, method in obsidian_tab do
+            if type(method) == "function" then
+                subtab[key] = method
+            end
+        end
+
+        subtab["create_section"] = function(self, section_name, side, size, y_position)
+            return self["group"]:create_section(self["name"], section_name, side, size, y_position)
+        end
+        subtab["CreateSection"] = subtab["create_section"]
+
+        subtab["CreatePanelSection"] = function(self, section_name, side, favorites)
+            return self["group"]:create_panel_section(self["name"], section_name, side, favorites)
+        end
+
+        subtab["destroy"] = function(self)
+            pcall(function() pill_border:Destroy() end)
+            pcall(function() pill_inside:Destroy() end)
+            pcall(function() pill_text:Destroy() end)
+            if pill_icon then
+                pcall(function() pill_icon:Destroy() end)
+            end
+            pcall(function() content:Destroy() end)
+
+            for _, section in self["sections"] do
+                pcall(function() section:destroy() end)
+            end
+
+            if self["OrderedSubTabs"] then
+                for _, nested in self["OrderedSubTabs"] do
+                    if nested and nested["destroy"] then
+                        pcall(nested["destroy"], nested)
+                    end
+                end
+                self["OrderedSubTabs"] = {}
+                self["SubTabs"] = {}
+            end
+
+            if parent_group and parent_group["tabs"] then
+                parent_group["tabs"][registry_key] = nil
+            end
+        end
+        subtab["Destroy"] = subtab["destroy"]
+
+        parent_group["tabs"][registry_key] = subtab
+
+        tab["SubTabs"][name] = subtab
+        tab["OrderedSubTabs"][#tab["OrderedSubTabs"] + 1] = subtab
+
+        create_click_connection(pill_border, pill_border, function()
+            set_active_subtab(tab, subtab)
+        end)
+
+        create_hover_connection(pill_border, pill_border, function()
+            if tab["active_subtab"] ~= subtab then
+                tween(pill_text, {["Color"] = menu["colors"]["highlighted"]}, circular, out, 0.17)
+            end
+        end, function()
+            if tab["active_subtab"] ~= subtab then
+                tween(pill_text, {["Color"] = menu["colors"]["inactive_text"]}, circular, out, 0.17)
+            end
+        end)
+
+        if not tab["active_subtab"] then
+            set_active_subtab(tab, subtab)
+        end
+
+        return subtab
+    end
 
 function obsidian_tab:AddTab(name, icon, subTabs)
     return window:AddTab(name, icon, subTabs)
@@ -9121,7 +9312,7 @@ function window:AddTab(name, icon, subTabs)
     local created = menu.create_group("")
     created["text"]["Visible"] = false
     created["line"]["Visible"] = false
-    created["current_height"] = _G.hideuntilchosen == true and 15 or 0
+    created["current_height"] = 0
 
     local tab = created:create_tab(name)
 
@@ -9158,13 +9349,36 @@ function window:AddTab(name, icon, subTabs)
     window.Tabs[name] = tab
     window.OrderedTabs[#window.OrderedTabs + 1] = tab
 
-    if _G.hideuntilchosen == true then
-        menu.update_layout()
+    local enable_subtabs = subTabs == true
+    local pending_subtabs = nil
+
+    if type(subTabs) == "table" then
+        pending_subtabs = {}
+
+        for key, value in subTabs do
+            if key == "SubTabs" or key == "EnableSubTabs" then
+                if value == true then
+                    enable_subtabs = true
+                end
+            elseif type(key) == "number" and type(value) == "string" then
+                pending_subtabs[#pending_subtabs + 1] = { value, nil }
+            elseif type(key) == "string" and type(value) == "string" then
+                pending_subtabs[#pending_subtabs + 1] = { key, value }
+            end
+        end
+
+        if #pending_subtabs > 0 then
+            enable_subtabs = true
+        end
     end
 
-    if subTabs then
-        for sub_name, sub_icon in subTabs do
-            tab:AddSubTab(sub_name, sub_icon)
+    if enable_subtabs then
+        window:EnableSubTabs(tab)
+    end
+
+    if pending_subtabs then
+        for i = 1, #pending_subtabs do
+            tab:AddSubTab(pending_subtabs[i][1], pending_subtabs[i][2])
         end
     end
 
