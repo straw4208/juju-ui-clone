@@ -543,14 +543,29 @@ function Library:CreateWindow(config)
         return base_tween(object, properties, easing_style, direction, duration)
     end
 
-local platform = user_input_service:GetPlatform()
+local UserInputService = game:GetService("UserInputService")
 
-local is_mobile =
-    platform == Enum.Platform.Android
-    or platform == Enum.Platform.IOS
-    or menu["touch_only"] == true
 
-if is_mobile then
+local function isMobileDevice()
+    local platform = UserInputService:GetPlatform()
+    local platformMobile = platform == Enum.Platform.Android
+        or platform == Enum.Platform.IOS
+
+    local touchOnly = UserInputService.TouchEnabled
+        and not UserInputService.MouseEnabled
+
+    local menuTouchOnly = (menu and menu["touch_only"] == true)
+
+    return platformMobile or touchOnly or menuTouchOnly
+end
+
+
+local function createMobileButton()
+    if not isMobileDevice() then return nil end
+
+    local existing = menu["gui"]:FindFirstChild("SleeplessMobileToggle")
+    if existing then existing:Destroy() end
+
     local mobile_btn = create_instance("TextButton", {
         ["Name"] = "SleeplessMobileToggle",
         ["Parent"] = menu["gui"],
@@ -560,24 +575,52 @@ if is_mobile then
         ["BackgroundColor3"] = Color3.fromRGB(100, 100, 100),
         ["BackgroundTransparency"] = 0.5,
         ["TextColor3"] = Color3.fromRGB(255, 255, 255),
-        ["Text"] = menu_open and "CLOSE" or "OPEN",
+        ["Text"] = (menu_open and "CLOSE" or "OPEN"),
         ["Font"] = Enum.Font.GothamBold,
         ["TextSize"] = 13,
         ["ZIndex"] = 10,
         ["AutoButtonColor"] = true,
-        ["Active"] = true
+        ["Active"] = true,
     })
 
     create_instance("UICorner", {
         ["CornerRadius"] = UDim.new(0, 6),
-        ["Parent"] = mobile_btn
+        ["Parent"] = mobile_btn,
     })
 
+    local function syncButtonText()
+        if mobile_btn and mobile_btn.Parent then
+            mobile_btn.Text = (menu_open and "CLOSE" or "OPEN")
+        end
+    end
+
     create_connection(mobile_btn.Activated, function()
-        pop_menu()
-        mobile_btn.Text = menu_open and "CLOSE" or "OPEN"
+        if type(menu_toggle) == "function" then
+            menu_toggle()             
+        elseif type(toggle_menu) == "function" then
+            toggle_menu()
+        elseif Library and type(Library.Toggle) == "function" then
+            Library:Toggle()        
+        else
+            menu_open = not menu_open
+            if menu["gui"] then
+                menu["gui"].Visible = menu_open
+            end
+        end
+        syncButtonText()
     end)
+
+    if menu["gui"] then
+        create_connection(menu["gui"]:GetPropertyChangedSignal("Visible"), function()
+            menu_open = menu["gui"].Visible
+            syncButtonText()
+        end)
+    end
+
+    return mobile_btn
 end
+
+createMobileButton()          
 
     local scheme_map = {
         Accent = "accent", Text = "active_text", SubText = "inactive_text", Main = "section",
