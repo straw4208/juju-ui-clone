@@ -353,6 +353,57 @@ local icon_aliases = {
     info = "info", alert = "alert", check = "check", favorite = "favorite", paste = "paste"
 }
 
+local function clean_cfg_name(name)
+    local s = tostring(name or ""):gsub("%.txt$", ""):gsub("[\\/:*?\"<>|]", "_")
+    return (s:match("^%s*(.-)%s*$") or "")
+end
+
+function Library:OverrideConfig(name)
+    local clean = clean_cfg_name(name)
+    if clean == "" then
+        return false
+    end
+
+    local folder = self.ConfigsFolder or "sleepless/Configs"
+    if type(makefolder) == "function" then
+        if type(isfolder) ~= "function" or not isfolder("sleepless") then
+            pcall(makefolder, "sleepless")
+        end
+        if type(isfolder) ~= "function" or not isfolder(folder) then
+            pcall(makefolder, folder)
+        end
+    end
+
+    local payload = {}
+    for flag, element in pairs(self.Elements or {}) do
+        local val = self.Flags and self.Flags[flag]
+        if val == nil and type(element) == "table" then
+            val = element.Value
+        end
+        if val == nil and type(self.GetFlag) == "function" then
+            val = self:GetFlag(flag)
+        end
+        if val ~= nil then
+            payload[flag] = type(encode_value) == "function" and encode_value(val) or val
+        end
+    end
+
+    local ok_json, encoded = pcall(function()
+        return http_service:JSONEncode(payload)
+    end)
+    if not ok_json or type(encoded) ~= "string" then
+        return false
+    end
+
+    local path = folder .. "/" .. clean .. ".txt"
+    local ok_write = pcall(writefile, path, encoded) == true
+    if ok_write and type(self.RefreshConfigs) == "function" then
+        self:RefreshConfigs()
+    end
+
+    return ok_write
+end
+
 function Library:CreateWindow(config)
     config = config or {}
 
@@ -7141,11 +7192,39 @@ function Library:CreateWindow(config)
                 ["toggle"] = {["default"] = do_notifications, ["flag"] = "!notifications"}
             })
 
-            menu_references["hide_on_load"] = settings_section:create_element({
-                ["name"] = "hide on load"
-            }, {
-                ["toggle"] = {["default"] = false, ["flag"] = "!hide_on_load"}
-            })
+local function save_menu_data(menu_tbl)
+    if type(writefile) ~= "function" or not http_service then
+        return
+    end
+    if type(makefolder) == "function" and (type(isfolder) ~= "function" or not isfolder("sleepless")) then
+        pcall(makefolder, "sleepless")
+    end
+
+    local payload = {
+        hide_on_load = menu_tbl["hide_on_load"] == true,
+        theme = menu_tbl["theme"] or "",
+        favorites = menu_tbl["favorites"] or {},
+        notifications = menu_references["notifications"] and menu_references["notifications"]:get_toggle() ~= false
+    }
+
+    local ok, encoded = pcall(http_service.JSONEncode, http_service, payload)
+    if ok and type(encoded) == "string" then
+        pcall(writefile, "sleepless/data.dat", encoded)
+    end
+end
+
+menu_references["hide_on_load"] = settings_section:create_element({
+    ["name"] = "hide on load"
+}, {
+    ["toggle"] = {
+        ["default"] = false,
+        ["flag"] = "!hide_on_load",
+        ["callback"] = function(state)
+            menu["hide_on_load"] = state == true
+            save_menu_data(menu)
+        end
+    }
+})
 
             create_connection(menu_references["notifications"]["on_toggle_change"], function(bool)
                 do_notifications = bool
@@ -7200,22 +7279,48 @@ function Library:CreateWindow(config)
 
             window.ConfigLists[#window.ConfigLists + 1] = menu_references["configs"]
 
-            create_connection(settings_section:create_element({
+          create_connection(settings_section:create_element({
                 ["name"] = "load config"
             }, {
                 ["button"] = {}
             })["on_clicked"], function()
                 local name = flags["!configs"] and flags["!configs"][1]
 
-                if not name then
+                if not name or name == "" then
                     menu["new_notification"]("no config selected", 3)
                     return
                 end
 
                 if Library:LoadConfig(name) then
-                    menu["new_notification"]("loaded config "..name, 1)
+                    menu["new_notification"]("loaded config " .. name, 1)
                 else
                     menu["new_notification"]("failed to load config", 3)
+                end
+            end)
+
+            create_connection(settings_section:create_element({
+                ["name"] = "override config"
+            }, {
+                ["button"] = {["confirmation"] = true}
+            })["on_clicked"], function()
+                local name = flags["!configs"] and flags["!configs"][1]
+
+                if not name or name == "" then
+                    menu["new_notification"]("no config selected", 3)
+                    return
+                end
+
+                local ok = false
+                if type(Library.OverrideConfig) == "function" then
+                    ok = Library:OverrideConfig(name)
+                elseif type(Library.SaveConfig) == "function" then
+                    ok = Library:SaveConfig(name)
+                end
+
+                if ok then
+                    menu["new_notification"]("overrode config " .. name, 1)
+                else
+                    menu["new_notification"]("failed to override config", 3)
                 end
             end)
 
@@ -7226,13 +7331,13 @@ function Library:CreateWindow(config)
             })["on_clicked"], function()
                 local name = flags["!configs"] and flags["!configs"][1]
 
-                if not name then
+                if not name or name == "" then
                     menu["new_notification"]("no config selected", 3)
                     return
                 end
 
                 if Library:DeleteConfig(name) then
-                    menu["new_notification"]("deleted config "..name, 1)
+                    menu["new_notification"]("deleted config " .. name, 1)
                 else
                     menu["new_notification"]("failed to delete config", 3)
                 end
@@ -7253,17 +7358,20 @@ function Library:CreateWindow(config)
             })["on_clicked"], function()
                 local name = flags["!configs"] and flags["!configs"][1]
 
-                if not name then
+                if not name or name == "" then
                     menu["new_notification"]("no config selected", 3)
                     return
                 end
 
-                Library:SetAutoLoad(name)
+                if not Library:SetAutoLoad(name) then
+                    menu["new_notification"]("failed to set auto load", 3)
+                    return
+                end
 
                 if Library:LoadConfig(name) then
-                    menu["new_notification"]("auto load set to "..name, 1)
+                    menu["new_notification"]("auto load set to " .. name, 1)
                 else
-                    menu["new_notification"]("failed to load "..name, 3)
+                    menu["new_notification"]("auto load saved, but failed to load " .. name, 3)
                 end
             end)
 
@@ -7275,8 +7383,8 @@ function Library:CreateWindow(config)
                 Library:ClearAutoLoad()
                 menu["new_notification"]("auto load cleared", 1)
             end)
-        end
 
+            
         do
             theme_section = create_settings_panel(themes_image, {150, 150, 150})
             menu["settings"][{["name"] = "theming"}] = theme_section
