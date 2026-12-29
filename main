@@ -7669,7 +7669,7 @@ do
         return sub
     end
 
-    function obsidian_tab:AddLeftGroupbox(name)
+function obsidian_tab:AddLeftGroupbox(name)
         return self:AddGroupbox(name, 1)
     end
 
@@ -7677,34 +7677,85 @@ do
         return self:AddGroupbox(name, 2)
     end
 
-    function obsidian_tab:AddGroupbox(name, side)
-        local target = self
-        local created = menu.create_group("")
-        local tab = target:create_tab(name)
+    local function resolve_groupbox_container(target)
+        if type(target) == "table" then
+            if target.ParentTab and target.frame then
+                return target.frame, 0
+            end
+            if target.ActiveSubTab and target.SubTabs and target.SubTabs[target.ActiveSubTab] then
+                local sub = target.SubTabs[target.ActiveSubTab]
+                if sub and sub.frame then
+                    return sub.frame, 0
+                end
+            end
+            if target._subtab_content then
+                return target._subtab_content, 0
+            end
+            if target._subtab_bar then
+                return target["frame"], 36
+            end
+            return target["frame"], 0
+        end
+        return nil, 0
+    end
 
-        created["text"]["Visible"] = false
-        created["line"]["Visible"] = false
-        created["current_height"] = 0
+    local function compute_side_y_offset(container, side, base_offset)
+        local y = base_offset or 0
+        local list = container and container._groupboxes
+        if type(list) ~= "table" then
+            return y
+        end
+        for _, gb in ipairs(list) do
+            if gb and gb.Side == side and gb.visible ~= false then
+                local h = (gb.border and gb.border["Size"] and gb.border["Size"].Y.Offset)
+                    or ((gb.total_y_size or 24) + 10)
+                y += h + 10
+            end
+        end
+        return y
+    end
+
+    function obsidian_tab:AddGroupbox(name, side)
+        side = (side == 2) and 2 or 1
+        local target = self
+
+        local parent_frame, top_offset = resolve_groupbox_container(target)
+        if not parent_frame then
+            local created = menu.create_group("")
+            created["text"]["Visible"] = false
+            created["line"]["Visible"] = false
+            created["current_height"] = 0
+
+            local fallback_tab = target:create_tab(name)
+            parent_frame = fallback_tab["frame"]
+            top_offset = 0
+        end
+
+        local start_y = compute_side_y_offset(parent_frame, side, top_offset)
 
         local new_groupbox = setmetatable({
             ["Tab"] = target,
             ["Name"] = name,
             ["Side"] = side,
+            ["parent_frame"] = parent_frame,
+            ["top_offset"] = top_offset,
             ["elements"] = {},
-            ["total_y_size"] = 24
+            ["total_y_size"] = 24,
+            ["visible"] = true,
         }, groupbox)
 
         local section_border = drawing_proxy["new"]("Image", {
-            ["Parent"] = tab["frame"],
-            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, 0),
+            ["Parent"] = parent_frame,
+            ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, start_y),
             ["Size"] = udim2_new(0.5, -5, 0, 34),
             ["Color"] = menu["colors"]["border"],
             ["Transparency"] = 1,
             ["Rounding"] = radius,
             ["Data"] = pixel_image_data,
             ["ZIndex"] = 2,
-            ["Visible"] = true
+            ["Visible"] = true,
         })
+
         local section_inside = drawing_proxy["new"]("Image", {
             ["Parent"] = section_border,
             ["Position"] = udim2_new(0, 1, 0, 0),
@@ -7714,8 +7765,9 @@ do
             ["Rounding"] = radius,
             ["Data"] = pixel_image_data,
             ["ZIndex"] = 3,
-            ["Visible"] = true
+            ["Visible"] = true,
         })
+
         local section_line = drawing_proxy["new"]("Square", {
             ["Parent"] = section_inside,
             ["Size"] = udim2_new(0, 9, 0, 1),
@@ -7724,8 +7776,9 @@ do
             ["Transparency"] = 0.5,
             ["Filled"] = true,
             ["ZIndex"] = 4,
-            ["Visible"] = true
+            ["Visible"] = true,
         })
+
         local section_label = drawing_proxy["new"]("Text", {
             ["Color"] = menu["colors"]["accent"],
             ["Transparency"] = 0.5,
@@ -7735,26 +7788,28 @@ do
             ["Size"] = 12,
             ["Font"] = 1,
             ["ZIndex"] = 4,
-            ["Visible"] = true
+            ["Visible"] = true,
         })
-        local text_bounds = section_label["TextBounds"]["X"]+20
+
+        local text_bounds = (section_label["TextBounds"] and section_label["TextBounds"]["X"] or 40) + 20
         local section_line_two = drawing_proxy["new"]("Square", {
             ["Parent"] = section_inside,
             ["Position"] = udim2_new(0, text_bounds, 0, 0),
-            ["Size"] = udim2_new(1, -(text_bounds+1), 0, 1),
+            ["Size"] = udim2_new(1, -(text_bounds + 1), 0, 1),
             ["Color"] = menu["colors"]["accent"],
             ["Filled"] = true,
             ["Transparency"] = 0.5,
             ["ZIndex"] = 4,
-            ["Visible"] = true
+            ["Visible"] = true,
         })
+
         local element_holder = drawing_proxy["new"]("Square", {
             ["Parent"] = section_inside,
             ["Position"] = udim2_new(0, 10, 0, 10),
             ["Size"] = udim2_new(1, -20, 1, -20),
             ["Transparency"] = 0,
             ["Filled"] = true,
-            ["Visible"] = true
+            ["Visible"] = true,
         })
 
         new_groupbox["border"] = section_border
@@ -7764,25 +7819,33 @@ do
         new_groupbox["line_two"] = section_line_two
         new_groupbox["holder"] = element_holder
         new_groupbox["frame"] = section_border
-        new_groupbox["visible"] = true
 
-        new_groupbox["recalculate_size"] = function(self)
-            local elements = self["elements"]
-            local total_size = 24
-
-            for i = 1, #elements do
-                local el = elements[i]
-                if el["visible"] then
-                    el["frame"]["Position"] = udim2_new(0, 10, 0, total_size)
-                    total_size += el["total_y_size"]
+        function new_groupbox:SetVisible(vis)
+            vis = vis == true
+            self.visible = vis
+            for _, key in ipairs({ "border", "inside", "line", "label", "line_two", "holder" }) do
+                local obj = self[key]
+                if type(obj) == "table" and obj.Visible ~= nil then
+                    obj.Visible = vis
+                elseif typeof(obj) == "Instance" and obj:IsA("GuiObject") then
+                    obj.Visible = vis
                 end
             end
-
-            self["border"]["Size"] = udim2_new(0.5, -5, 0, total_size + 10)
-            self["total_y_size"] = total_size
+            for _, el in ipairs(self.elements) do
+                if type(el) == "table" then
+                    if type(el.SetVisible) == "function" then
+                        pcall(function() el:SetVisible(vis) end)
+                    elseif el.frame and el.frame.Visible ~= nil then
+                        el.frame.Visible = vis
+                    end
+                end
+            end
+            if self.parent_frame and self.parent_frame._reflow_groupboxes then
+                self.parent_frame:_reflow_groupboxes()
+            end
         end
 
-        new_groupbox["create_element"] = function(self, info, elements, fake)
+        function new_groupbox:create_element(info, elements, fake)
             local new_element, total_y_size = element["new"]({
                 ["text"] = info["name"],
                 ["parent"] = self["inside"],
@@ -7790,7 +7853,7 @@ do
                 ["fake"] = fake,
                 ["old_visible"] = true,
                 ["section"] = self,
-                ["tip"] = info["tip"]
+                ["tip"] = info["tip"],
             }, elements)
 
             self["elements"][#self["elements"] + 1] = new_element
@@ -7799,16 +7862,57 @@ do
             return new_element, total_y_size
         end
 
-        new_groupbox["destroy"] = function(self)
-            for _, el in self["elements"] do
-                el:remove()
+        function new_groupbox:destroy()
+            for _, el in ipairs(self["elements"]) do
+                if type(el) == "table" then
+                    if type(el.Destroy) == "function" then
+                        pcall(function() el:Destroy() end)
+                    elseif type(el.remove) == "function" then
+                        pcall(function() el:remove() end)
+                    end
+                end
             end
-            tab["frame"]:Destroy()
+            if self["border"] then
+                if type(self["border"].Destroy) == "function" then
+                    pcall(function() self["border"]:Destroy() end)
+                elseif type(self["border"].Remove) == "function" then
+                    pcall(function() self["border"]:Remove() end)
+                end
+            end
+            local list = self.parent_frame and self.parent_frame._groupboxes
+            if type(list) == "table" then
+                for i = #list, 1, -1 do
+                    if list[i] == self then
+                        table.remove(list, i)
+                        break
+                    end
+                end
+            end
+            if self.parent_frame and self.parent_frame._reflow_groupboxes then
+                self.parent_frame:_reflow_groupboxes()
+            end
         end
 
-        tab["groupbox"] = new_groupbox
+        parent_frame._groupboxes = parent_frame._groupboxes or {}
+        parent_frame._groupboxes[#parent_frame._groupboxes + 1] = new_groupbox
+
+        function parent_frame:_reflow_groupboxes()
+            local y_by_side = { [1] = top_offset or 0, [2] = top_offset or 0 }
+            for _, gb in ipairs(self._groupboxes) do
+                if gb.visible ~= false then
+                    local s = (gb.Side == 2) and 2 or 1
+                    local x_scale = (s == 1) and 0 or 0.5
+                    local x_off = (s == 1) and 0 or 5
+                    gb.border["Position"] = udim2_new(x_scale, x_off, 0, y_by_side[s])
+                    local h = (gb.border["Size"] and gb.border["Size"].Y.Offset) or ((gb.total_y_size or 24) + 10)
+                    y_by_side[s] += h + 10
+                end
+            end
+        end
+
         target.Groupboxes = target.Groupboxes or {}
         target.Groupboxes[name] = new_groupbox
+        target["groupbox"] = new_groupbox
 
         return new_groupbox
     end
@@ -7819,148 +7923,23 @@ do
 
         for i = 1, #elements do
             local el = elements[i]
-            if el["visible"] then
-                el["frame"]["Position"] = udim2_new(0, 10, 0, total_size)
-                total_size += el["total_y_size"]
+            if el and el["visible"] ~= false then
+                local el_frame = el["frame"]
+                if el_frame and el_frame["Position"] ~= nil then
+                    el_frame["Position"] = udim2_new(0, 10, 0, total_size)
+                end
+                total_size += (el["total_y_size"] or 0)
             end
         end
 
         self["border"]["Size"] = udim2_new(0.5, -5, 0, total_size + 10)
         self["total_y_size"] = total_size
-    end
 
-    local function ensure_subtab_layout(tab)
-    if tab._subtab_initialized then
-        return
-    end
-    tab._subtab_initialized = true
-    tab.SubTabs = tab.SubTabs or {}
-    tab.OrderedSubTabs = tab.OrderedSubTabs or {}
-    tab.ActiveSubTab = nil
-
-    local parent_frame = tab["frame"]
-
-    local subtab_bar = drawing_proxy["new"]("Square", {
-        ["Parent"] = parent_frame,
-        ["Position"] = udim2_new(0, 8, 0, 8),
-        ["Size"] = udim2_new(1, -16, 0, 28),
-        ["Color"] = menu["colors"]["section"],
-        ["Transparency"] = 0.85,
-        ["Filled"] = true,
-        ["ZIndex"] = 3,
-        ["Visible"] = true,
-    })
-
-    local content_frame = drawing_proxy["new"]("Square", {
-        ["Parent"] = parent_frame,
-        ["Position"] = udim2_new(0, 0, 0, 42),
-        ["Size"] = udim2_new(1, 0, 1, -42),
-        ["Transparency"] = 0,
-        ["Filled"] = true,
-        ["ZIndex"] = 2,
-        ["Visible"] = true,
-    })
-
-    tab._subtab_bar = subtab_bar
-    tab._subtab_content = content_frame
-end
-
-function obsidian_tab:SelectSubTab(name)
-    ensure_subtab_layout(self)
-    local target = self.SubTabs[name]
-    if not target then
-        return nil
-    end
-
-    self.ActiveSubTab = name
-
-    for sub_name, sub_tab in pairs(self.SubTabs) do
-        local active = (sub_name == name)
-        sub_tab.frame["Visible"] = active
-        if sub_tab.button then
-            sub_tab.button["Color"] = active and menu["colors"]["accent"] or menu["colors"]["section"]
-        end
-        if sub_tab.label then
-            sub_tab.label["Transparency"] = active and 1 or 0.65
+        if self.parent_frame and self.parent_frame._reflow_groupboxes then
+            self.parent_frame:_reflow_groupboxes()
         end
     end
-
-    return target
-end
-
-function obsidian_tab:AddSubTab(name, icon)
-    ensure_subtab_layout(self)
-
-    local index = #self.OrderedSubTabs + 1
-    local button_width = 96
-    local gap = 6
-    local x_offset = (index - 1) * (button_width + gap)
-
-    local btn = drawing_proxy["new"]("Square", {
-        ["Parent"] = self._subtab_bar,
-        ["Position"] = udim2_new(0, x_offset, 0, 2),
-        ["Size"] = udim2_new(0, button_width, 1, -4),
-        ["Color"] = menu["colors"]["section"],
-        ["Transparency"] = 0.9,
-        ["Filled"] = true,
-        ["ZIndex"] = 4,
-        ["Visible"] = true,
-    })
-
-    local label = drawing_proxy["new"]("Text", {
-        ["Parent"] = btn,
-        ["Position"] = udim2_new(0, 8, 0, 6),
-        ["Text"] = name,
-        ["Color"] = menu["colors"]["text"] or Color3.fromRGB(235, 235, 240),
-        ["Size"] = 12,
-        ["Font"] = 1,
-        ["ZIndex"] = 5,
-        ["Visible"] = true,
-    })
-
-    local sub_frame = drawing_proxy["new"]("Square", {
-        ["Parent"] = self._subtab_content,
-        ["Position"] = udim2_new(0, 0, 0, 0),
-        ["Size"] = udim2_new(1, 0, 1, 0),
-        ["Transparency"] = 0,
-        ["Filled"] = true,
-        ["ZIndex"] = 3,
-        ["Visible"] = false,
-    })
-
-    local sub_tab = setmetatable({
-        Name = name,
-        Icon = icon,
-        ParentTab = self,
-        frame = sub_frame,
-        button = btn,
-        label = label,
-        sections = {},
-        Groupboxes = {},
-    }, { __index = self })
-
-    if btn and btn["object"] and btn["object"]:IsA("GuiObject") then
-        local hit = Instance.new("TextButton")
-        hit.BackgroundTransparency = 1
-        hit.Text = ""
-        hit.Size = UDim2.fromScale(1, 1)
-        hit.ZIndex = 10
-        hit.Parent = btn["object"]
-        hit.MouseButton1Click:Connect(function()
-            self:SelectSubTab(name)
-        end)
-    end
-
-    self.SubTabs[name] = sub_tab
-    self.OrderedSubTabs[index] = sub_tab
-
-    if not self.ActiveSubTab then
-        self:SelectSubTab(name)
-    end
-
-    return sub_tab
-end
-
+    
 
     function groupbox:create_element(info, elements, fake)
         local new_element, total_y_size = element["new"]({
