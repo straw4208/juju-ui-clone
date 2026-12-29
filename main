@@ -12,9 +12,9 @@ Library.ShowCustomCursor = true
 Library.NotifySide = "right"
 Library.KeybindFrame = nil
 Library.ConfigsFolder = "sleepless/Configs"
-Library.AutoLoadFile = "sleepless/autoload.txt"
+Library.AutoLoadFile = "sleepless/Configs/autoload.txt"
 Library.ThemesFolder = "sleepless/Theme"
-Library.AutoLoadThemeFile = "sleepless/autoload_theme.txt"
+Library.AutoLoadThemeFile = "sleepless/Theme/autoload_theme.txt"
 
 Library.Scheme = {
     Accent = Color3.fromRGB(154, 213, 222),
