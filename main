@@ -2,8 +2,8 @@
 repeat task["wait"]() until game:IsLoaded()
 
 
-if getgenv()["_JUJU"] then
-    getgenv()["_JUJU"]()
+if getgenv()["SLEEPLESS_LIB"] then
+    getgenv()["SLEEPLESS_LIB"]:Unload()
 end
 
 
@@ -7545,3 +7545,5 @@ local create_click_connection = function(new_handle, object, callback)
     menu_open = false
     pop_menu()
 end
+
+return getgenv()["SLEEPLESS_LIB"]
