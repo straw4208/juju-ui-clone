@@ -1,3 +1,5 @@
+--ui
+
 local Library = {}
 Library.Flags = {}
 Library.Elements = {}
@@ -427,7 +429,7 @@ function Library:CreateWindow(config)
         SubTabs = {}
     }
 
-    menu_references = {}
+    local menu_references = {}
 
     do
         local files = {
@@ -944,6 +946,7 @@ function Library:CreateWindow(config)
     local do_notifications = true
     local set_active_tab = nil
     local theme_section = nil
+    local settings_section = nil
     local close_context = nil
     local menu_open = true
     local menu_tick = clock()
@@ -984,6 +987,7 @@ function Library:CreateWindow(config)
         if drawn[self] then
             local object = self["object"]
             drawn[self] = nil
+            self["is_rendering"] = false
             self["object"] = dead_object
             object:Destroy()
         end
@@ -1750,14 +1754,25 @@ function Library:CreateWindow(config)
             local color_flag = element["color_flag"]
             local transparency_flag = element["transparency_flag"]
 
-            if color_flag and type(data[color_flag]) == "table" then
+            if color_flag then
                 local color = data[color_flag]
-                element:set_colorpicker(color3_fromrgb(color[1], color[2], color[3]))
-                applied += 1
+
+                if type(color) == "table" and color[1] and color[2] and color[3] then
+                    element:set_colorpicker(color3_fromrgb(color[1], color[2], color[3]))
+                    applied+=1
+                end
             end
 
-            if transparency_flag and type(data[transparency_flag]) == "number" then
-                element:set_colorpicker_transparency(data[transparency_flag])
+            if transparency_flag then
+                local transparency = data[transparency_flag]
+
+                if transparency == nil then
+                    transparency = data["e!"..transparency_flag:sub(2)]
+                end
+
+                if type(transparency) == "number" then
+                    element:set_colorpicker_transparency(transparency)
+                end
             end
         end
 
@@ -2085,6 +2100,142 @@ function Library:CreateWindow(config)
     local item = {}
     item["__index"] = item
 
+    local settings_column = {}
+    settings_column["__index"] = settings_column
+
+    function settings_column:create_element(info, elements, fake)
+        local new_element, total_y_size = element["new"]({
+            ["text"] = info["name"],
+            ["parent"] = self["holder"],
+            ["position"] = udim2_new(0, 10, 0, self["total_y_size"]),
+            ["fake"] = fake,
+            ["section"] = self,
+            ["tip"] = info["tip"]
+        }, elements)
+
+        self["total_y_size"]+=total_y_size
+        self["elements"][#self["elements"]+1] = new_element
+        self["panel"]["elements"][#self["panel"]["elements"]+1] = new_element
+
+        self["panel"]:recalculate_size()
+
+        return new_element, total_y_size
+    end
+
+    function settings_column:recalculate_size()
+        local total = 10
+
+        for i = 1, #self["elements"] do
+            local current = self["elements"][i]
+
+            if current["visible"] then
+                current["frame"]["Position"] = udim2_new(0, 10, 0, total)
+                total+=current["total_y_size"]
+            end
+        end
+
+        self["total_y_size"] = total
+        self["holder"]["Size"] = udim2_new(0, self["width"], 0, total)
+        self["panel"]:recalculate_size()
+    end
+
+    local settings_panel = {}
+    settings_panel["__index"] = settings_panel
+
+    function settings_panel:add_column(width)
+        local holder = drawing_proxy["new"]("Square", {
+            ["Parent"] = self["inside"],
+            ["Position"] = udim2_new(0, 10 + #self["columns"]*(width + 10), 0, 10),
+            ["Size"] = udim2_new(0, width, 0, 0),
+            ["Transparency"] = 0,
+            ["Filled"] = true,
+            ["ZIndex"] = 502,
+            ["Visible"] = true
+        })
+
+        local column = setmetatable({
+            ["panel"] = self,
+            ["holder"] = holder,
+            ["elements"] = {},
+            ["total_y_size"] = 10,
+            ["width"] = width
+        }, settings_column)
+
+        self["columns"][#self["columns"]+1] = column
+        self["sections"][#self["sections"]+1] = column
+
+        return column
+    end
+
+    function settings_panel:recalculate_size()
+        local height = 0
+        local width = 10
+
+        for i = 1, #self["columns"] do
+            local column = self["columns"][i]
+
+            column["holder"]["Size"] = udim2_new(0, column["width"], 0, column["total_y_size"])
+
+            if column["total_y_size"] > height then
+                height = column["total_y_size"]
+            end
+
+            width+=column["width"] + 10
+        end
+
+        self["border"]["Size"] = udim2_new(0, width, 0, height + 10)
+    end
+
+    function settings_panel:create_element(info, elements, fake)
+        local column = self["sections"][info["section"] or 1] or self["sections"][1]
+
+        return column:create_element(info, elements, fake)
+    end
+
+    local create_settings_panel = function(anchor, widths)
+        local border = drawing_proxy["new"]("Image", {
+            ["Active"] = menu["touch_only"],
+            ["Parent"] = anchor,
+            ["Position"] = udim2_new(1, 5, 0, -5),
+            ["Size"] = udim2_new(0, 10, 0, 20),
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 500,
+            ["Visible"] = false
+        })
+
+        local panel_inside = drawing_proxy["new"]("Image", {
+            ["Parent"] = border,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["Color"] = menu["colors"]["background"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 501,
+            ["Visible"] = true
+        })
+
+        local panel = setmetatable({
+            ["anchor"] = anchor,
+            ["border"] = border,
+            ["inside"] = panel_inside,
+            ["columns"] = {},
+            ["sections"] = {},
+            ["elements"] = {}
+        }, settings_panel)
+
+        for i = 1, #widths do
+            panel:add_column(widths[i])
+        end
+
+        panel:recalculate_size()
+
+        return panel
+    end
+
     local moving = nil
 
     local right_click_connections = {}
@@ -2181,71 +2332,92 @@ function Library:CreateWindow(config)
         end
     end
 
-    local function open_settings(settings)
-        local border = settings["border"]
-        for _, element in settings["elements"] do
+    local element_transparency_target = function(element, drawing_name)
+        if drawing_name == "slider_fill" or drawing_name == "slider_line" then
+            return half_transparency
+        elseif drawing_name == "checkmark" then
+            local toggle_flag = element["toggle_flag"]
+            return (toggle_flag and flags[toggle_flag]) and half_transparency or hide_transparency
+        elseif drawing_name == "colorpicker_transparency" then
+            local transparency_flag = element["transparency_flag"]
+            return {Transparency = -((transparency_flag and flags[transparency_flag]) or 0) + 1}
+        end
+
+        return show_transparency
+    end
+
+    local close_settings
+    local open_settings
+
+    open_settings = function(panel)
+        if actives["settings"] == panel then
+            return
+        end
+
+        if actives["settings"] then
+            close_settings(actives["settings"])
+        end
+
+        panel:recalculate_size()
+
+        local border = panel["border"]
+        local anchor = panel["anchor"]
+        local anchor_position = anchor["real_position"]
+        local anchor_size = anchor["real_size"]
+        local viewport = get_viewport_size_cached()
+        local width = border["real_size"]["X"]
+        local height = border["real_size"]["Y"]
+
+        local x = anchor_position["X"] + anchor_size["X"] + 5
+        local y = anchor_position["Y"] - 5
+
+        if x + width > viewport["X"] - 5 then
+            x = anchor_position["X"] - width - 5
+        end
+
+        x = clamp(x, 5, math_max(5, viewport["X"] - width - 5))
+        y = clamp(y, 5, math_max(5, viewport["Y"] - height - 5))
+
+        border["Position"] = udim2_new(0, x - anchor_position["X"] + 5, 0, y - anchor_position["Y"])
+        border["Visible"] = true
+        border["Transparency"] = 0
+
+        tween(border, {tween_position = udim2_new(0, x - anchor_position["X"], 0, y - anchor_position["Y"]), Transparency = 1}, circular, out, 0.15)
+        tween(panel["inside"], show_transparency, circular, out, 0.15)
+
+        for i = 1, #panel["elements"] do
+            local element = panel["elements"][i]
+
             for drawing_name, drawing in element["drawings"] do
-                local target
-
-                if drawing_name == "slider_fill" or drawing_name == "slider_line" then
-                    target = half_transparency
-                elseif drawing_name == "checkmark" then
-                    local toggle_flag = element["toggle_flag"]
-                    target = (toggle_flag and flags[toggle_flag]) and half_transparency or hide_transparency
-                elseif drawing_name == "colorpicker_transparency" then
-                    local transparency_flag = element["transparency_flag"]
-                    target = {Transparency = -((transparency_flag and flags[transparency_flag]) or 0) + 1}
-                else
-                    target = show_transparency
-                end
-
-                tween(drawing, target, exponential, out, 0.18)
+                tween(drawing, element_transparency_target(element, drawing_name), exponential, out, 0.18)
             end
         end
 
-        local position = border["real_position"]
-        local x_position = position["X"] + 30
-        local screen_size = get_viewport_size_cached()
-        local x_size = screen_size["X"]
-        local y_size = screen_size["Y"]
-
-        local x_overlap = (x_position + border["real_size"]["X"]) - x_size
-        local y_overlap = (position["Y"] + border["real_size"]["Y"]) - y_size
-
-        if x_overlap > 0 then
-            x_position-=(x_overlap + 5)
-        elseif x_overlap < -x_size then
-            x_position+=(-x_overlap + 5)
-        else
-            x_overlap = 0
-        end
-
-        if y_overlap > 0 then
-            position-=vector2_new(0, y_overlap + 5)
-        elseif y_overlap < -y_size then
-            position+=vector2_new(0, y_overlap - 5)
-        else
-            y_overlap = 0
-        end
-
-        tween(settings["inside"], show_transparency, circular, out, 0.15)
-        tween(border, {tween_position = udim2_new(1, 5 - x_overlap, 0, -y_overlap), Transparency = 1}, circular, out, 0.15)
-        border["Visible"] = true
-        actives["settings"] = settings
+        actives["settings"] = panel
     end
 
-    local close_settings = function(settings)
-        local border = settings["border"]
-        for _, element in settings["elements"] do
+    close_settings = function(panel)
+        if not panel then
+            return
+        end
+
+        local border = panel["border"]
+
+        for i = 1, #panel["elements"] do
+            local element = panel["elements"][i]
+
             for _, drawing in element["drawings"] do
                 tween(drawing, hide_transparency, circular, out, 0.15)
             end
         end
-        tween(settings["inside"], hide_transparency, circular, out, 0.15)
-        tween(border, {tween_position = udim2_new(1, 5, 0, -5), Transparency = 0}, circular, out, 0.15)
+
+        tween(panel["inside"], hide_transparency, circular, out, 0.15)
+        tween(border, {Transparency = 0}, circular, out, 0.15)
+
         actives["settings"] = nil
+
         delay(0.15, function()
-            if actives["settings"] ~= settings then
+            if actives["settings"] ~= panel then
                 border["Visible"] = false
             end
         end)
@@ -4193,21 +4365,7 @@ function Library:CreateWindow(config)
 
                         for _, element in section["elements"] do
                             for drawing_name, drawing in element["drawings"] do
-                                local target
-
-                                if drawing_name == "slider_fill" or drawing_name == "slider_line" then
-                                    target = half_transparency
-                                elseif drawing_name == "checkmark" then
-                                    local toggle_flag = element["toggle_flag"]
-                                    target = (toggle_flag and flags[toggle_flag]) and half_transparency or hide_transparency
-                                elseif drawing_name == "colorpicker_transparency" then
-                                    local transparency_flag = element["transparency_flag"]
-                                    target = menu_open and {Transparency = -((transparency_flag and flags[transparency_flag]) or 0) + 1} or transparency
-                                else
-                                    target = transparency
-                                end
-
-                                tween(drawing, target, exponential, out, 0.18)
+                                tween(drawing, menu_open and element_transparency_target(element, drawing_name) or hide_transparency, exponential, out, 0.18)
                             end
                         end
                     end
@@ -5357,6 +5515,7 @@ function Library:CreateWindow(config)
                 })
             },
             ["frame"] = frame,
+            ["parent"] = parent,
             ["visible"] = true,
             ["section"] = info["section"],
             ["name"] = info["text"],
@@ -6273,6 +6432,19 @@ function Library:CreateWindow(config)
             end
         end
 
+        local panel = section["panel"]
+
+        if panel then
+            local list = panel["elements"]
+
+            for i = 1, #list do
+                if list[i] == self then
+                    remove(list, i)
+                    break
+                end
+            end
+        end
+
         section:recalculate_size()
     end
 
@@ -6340,13 +6512,6 @@ function Library:CreateWindow(config)
         end
     end
 
-    local settings = {}
-    settings["__index"] = settings
-
-    function settings:create_element(a,b,c)
-        return self["sections"][a["section"] or 1]:create_element(a,b,c)
-    end
-
     function element:create_settings(count)
         local frame = self["frame"]
         local cog_icon = drawing_proxy["new"]("Image", {
@@ -6368,63 +6533,16 @@ function Library:CreateWindow(config)
             tween(cog_icon, {Color = menu["colors"]["inactive_text"]}, circular, out, 0.17)
         end)
 
-        local section_border = drawing_proxy["new"]("Image", {
-            ["Active"] = menu["touch_only"],
-            ["Parent"] = cog_icon,
-            ["Position"] = udim2_new(1, 5, 0, -5),
-            ["Size"] = udim2_new(0, 170, 0, 10),
-            ["Color"] = menu["colors"]["border"],
-            ["Transparency"] = 1,
-            ["Rounding"] = radius,
-            ["Data"] = pixel_image_data,
-            ["ZIndex"] = 500,
-            ["Visible"] = false
-        })
-        local section_inside = drawing_proxy["new"]("Image", {
-            ["Parent"] = section_border,
-            ["Position"] = udim2_new(0, 1, 0, 1),
-            ["Size"] = udim2_new(1, -2, 1, -2),
-            ["Color"] = menu["colors"]["section"],
-            ["Transparency"] = 1,
-            ["Rounding"] = radius,
-            ["Data"] = pixel_image_data,
-            ["ZIndex"] = 501,
-            ["Visible"] = true
-        })
+        local column_count = type(count) == "number" and count or 1
+        local widths = {}
 
-        local new_settings = setmetatable({
-            ["sections"] = {},
-            ["elements"] = {},
-            ["border"] = section_border,
-            ["inside"] = section_inside
-        }, settings)
-
-        for i = 1, type(count) == "number" and count or 1 do
-            local new_section = setmetatable({
-                ["tab"] = self["section"]["tab"],
-                ["total_y_size"] = 10,
-                ["frame"] = self["frame"],
-                ["elements"] = new_settings["elements"]
-            }, section)
-
-            local element_holder = drawing_proxy["new"]("Square", {
-                ["Parent"] = section_inside,
-                ["Position"] = udim2_new(0, 10 + (i-1) * 180, 0, 10),
-                ["Size"] = udim2_new(1, -20, 1, -20),
-                ["Transparency"] = 0,
-                ["Filled"] = true,
-                ["ZIndex"] = 502,
-                ["Visible"] = true
-            })
-
-            new_section["border"] = section_border
-            new_section["inside"] = element_holder
-            new_section["holder"] = element_holder
-
-            new_settings["sections"][i] = new_section
+        for i = 1, column_count do
+            widths[i] = 170
         end
 
-        create_click_connection(self["frame"], cog_icon, function()
+        local new_settings = create_settings_panel(cog_icon, widths)
+
+        create_click_connection(frame, cog_icon, function()
             if actives["settings"] == new_settings then
                 close_settings(new_settings)
             else
@@ -6435,52 +6553,6 @@ function Library:CreateWindow(config)
         menu["settings"][self] = new_settings
 
         return new_settings
-    end
-
-    local function create_settings_panel(parent, width)
-        local border = drawing_proxy["new"]("Image", {
-            ["Active"] = menu["touch_only"],
-            ["Parent"] = parent,
-            ["Position"] = udim2_new(1, 5, 0, -5),
-            ["Size"] = udim2_new(0, width, 0, 10),
-            ["Color"] = menu["colors"]["border"],
-            ["Transparency"] = 1,
-            ["Rounding"] = radius,
-            ["Data"] = pixel_image_data,
-            ["ZIndex"] = 500,
-            ["Visible"] = false
-        })
-        local inside = drawing_proxy["new"]("Image", {
-            ["Parent"] = border,
-            ["Position"] = udim2_new(0, 1, 0, 1),
-            ["Size"] = udim2_new(1, -2, 1, -2),
-            ["Color"] = menu["colors"]["background"],
-            ["Transparency"] = 1,
-            ["Rounding"] = radius,
-            ["Data"] = pixel_image_data,
-            ["ZIndex"] = 501,
-            ["Visible"] = true
-        })
-
-        local panel = setmetatable({
-            ["sections"] = {},
-            ["elements"] = {},
-            ["border"] = border,
-            ["inside"] = inside
-        }, settings)
-
-        local section = setmetatable({
-            ["total_y_size"] = 10,
-            ["elements"] = panel["elements"]
-        }, section)
-
-        section["border"] = border
-        section["inside"] = inside
-        section["holder"] = inside
-
-        panel["sections"][1] = section
-
-        return panel
     end
 
     local notification_types = {
@@ -6810,7 +6882,8 @@ function Library:CreateWindow(config)
             settings["border"]["Color"] = colors["border"]
             settings["inside"]["Color"] = colors["background"]
 
-            for _, element in settings["elements"] do
+            for i = 1, #settings["elements"] do
+                local element = settings["elements"][i]
                 local drawings = element["drawings"]
                 local toggle_flag = element["toggle_flag"]
 
@@ -6823,6 +6896,8 @@ function Library:CreateWindow(config)
                 if drawings["slider_border"] then drawings["slider_border"]["Color"] = colors["border"] end
                 if drawings["slider_inside"] then drawings["slider_inside"]["Color"] = colors["background"] end
                 if drawings["slider_fill"] then drawings["slider_fill"]["Color"] = colors["accent"] end
+                if drawings["slider_text"] then drawings["slider_text"]["Color"] = colors["dark_text"] end
+                if drawings["slider_line"] then drawings["slider_line"]["Color"] = colors["dark_text"] end
                 if drawings["dropdown_border"] then drawings["dropdown_border"]["Color"] = colors["border"] end
                 if drawings["dropdown_inside"] then drawings["dropdown_inside"]["Color"] = colors["background"] end
                 if drawings["dropdown_text"] then drawings["dropdown_text"]["Color"] = colors["dark_text"] end
@@ -6942,7 +7017,7 @@ function Library:CreateWindow(config)
             return Library:GetThemes()
         end
 
-        settings_section = create_settings_panel(settings_image, 170)
+        settings_section = create_settings_panel(settings_image, {170})
         menu["settings"][{["name"] = "settings"}] = settings_section
 
         do
@@ -7112,39 +7187,27 @@ function Library:CreateWindow(config)
         end
 
         do
-            theme_section = create_settings_panel(themes_image, 340)
+            theme_section = create_settings_panel(themes_image, {150, 150, 150})
             menu["settings"][{["name"] = "theming"}] = theme_section
 
-            local color_section = theme_section["sections"][1]
-            local file_section = setmetatable({
-                ["total_y_size"] = 10,
-                ["elements"] = theme_section["elements"]
-            }, section)
+            local color_column_one = theme_section["sections"][1]
+            local color_column_two = theme_section["sections"][2]
+            local file_section = theme_section["sections"][3]
 
-            local file_holder = drawing_proxy["new"]("Square", {
-                ["Parent"] = theme_section["inside"],
-                ["Position"] = udim2_new(0, 190, 0, 10),
-                ["Size"] = udim2_new(1, -200, 1, -20),
-                ["Transparency"] = 0,
-                ["Filled"] = true,
-                ["ZIndex"] = 502,
-                ["Visible"] = true
-            })
+            local color_count = 0
 
-            file_section["border"] = theme_section["border"]
-            file_section["inside"] = file_holder
-            file_section["holder"] = file_holder
+            local function theme_color(name, key)
+                color_count+=1
 
-            theme_section["sections"][2] = file_section
+                local column = color_count % 2 == 1 and color_column_one or color_column_two
 
-            local function theme_color(name, key, transparency_key, apply)
-                local el = color_section:create_element({
+                local el = column:create_element({
                     ["name"] = name
                 }, {
                     ["colorpicker"] = {
                         ["default_color"] = menu["colors"][key],
                         ["default_transparency"] = 0,
-                        ["transparency_flag"] = transparency_key,
+                        ["transparency_flag"] = "!"..key.."_transparency",
                         ["color_flag"] = "!"..key.."_color"
                     }
                 })
@@ -7152,33 +7215,29 @@ function Library:CreateWindow(config)
                 create_connection(el["on_color_change"], function(color)
                     menu["colors"][key] = color
                     refresh_colors()
-
-                    if apply then
-                        apply(color)
-                    end
                 end)
 
                 return el
             end
 
-            theme_color("sleepless color", "sleepless", "!sleepless_transparency")
-            theme_color("logo color", "logo", "!logo_transparency")
-            theme_color("error color", "error", "!error_transparency")
-            theme_color("build color", "build", "!build_transparency")
-            theme_color("image color", "image", "!image_transparency")
-            theme_color("border color", "border", "!border_transparency")
-            theme_color("alert color", "alert", "!alert_transparency")
-            theme_color("cursor color", "cursor", "!cursor_transparency")
-            theme_color("accent color", "accent", "!accent_transparency")
-            theme_color("shadow color", "shadow", "!shadow_transparency")
-            theme_color("success color", "success", "!success_transparency")
-            theme_color("dark text color", "dark_text", "!dark_text_transparency")
-            theme_color("section color", "section", "!section_transparency")
-            theme_color("active text color", "active_text", "!active_text_transparency")
-            theme_color("inactive text color", "inactive_text", "!inactive_text_transparency")
-            theme_color("keybind text color", "keybind_text", "!keybind_text_transparency")
-            theme_color("background color", "background", "!background_transparency")
-            theme_color("active border color", "highlighted", "!active_border_transparency")
+            theme_color("sleepless color", "sleepless")
+            theme_color("logo color", "logo")
+            theme_color("error color", "error")
+            theme_color("build color", "build")
+            theme_color("image color", "image")
+            theme_color("border color", "border")
+            theme_color("alert color", "alert")
+            theme_color("cursor color", "cursor")
+            theme_color("accent color", "accent")
+            theme_color("shadow color", "shadow")
+            theme_color("success color", "success")
+            theme_color("dark text color", "dark_text")
+            theme_color("section color", "section")
+            theme_color("active text color", "active_text")
+            theme_color("inactive text color", "inactive_text")
+            theme_color("keybind text color", "keybind_text")
+            theme_color("background color", "background")
+            theme_color("active border color", "highlighted")
 
             menu_references["themes"] = file_section:create_element({
                 ["name"] = "themes"
@@ -7311,9 +7370,6 @@ function Library:CreateWindow(config)
                 if actives["settings"] == theme_section then
                     close_settings(theme_section)
                 else
-                    if actives["settings"] then
-                        close_settings(actives["settings"])
-                    end
                     open_settings(theme_section)
                 end
             end)
@@ -7329,9 +7385,6 @@ function Library:CreateWindow(config)
             if actives["settings"] == settings_section then
                 close_settings(settings_section)
             else
-                if actives["settings"] then
-                    close_settings(actives["settings"])
-                end
                 open_settings(settings_section)
             end
         end)
@@ -7980,8 +8033,7 @@ function Library:CreateWindow(config)
         return make_keypicker(self, props)
     end
 
-
-section["CreateToggle"] = make_toggle
+    section["CreateToggle"] = make_toggle
     section["CreateSlider"] = make_slider
     section["CreateDropdown"] = make_dropdown
     section["CreateColorpicker"] = make_colorpicker
@@ -8008,7 +8060,6 @@ section["CreateToggle"] = make_toggle
         el["Set"] = function(inner, value)
             inner:set_info("Text", value)
             return inner
-            
         end
 
         el["SetValue"] = el["Set"]
@@ -8477,6 +8528,11 @@ section["CreateToggle"] = make_toggle
             end
         end
 
+        for _, panel in menu["settings"] do
+            panel["border"]["Rounding"] = value
+            panel["inside"]["Rounding"] = value
+        end
+
         return self
     end
 
@@ -8663,7 +8719,6 @@ function Library:GetWindow()
     return self.CurrentWindow
 end
 
-
 function Library:Notify(notify)
     local title, text, duration, kind
 
@@ -8680,6 +8735,7 @@ function Library:Notify(notify)
         self.CurrentWindow.Menu["new_notification"](text, kind, duration, nil, title)
     end
 end
+
 function Library:Toggle()
     if self.CurrentWindow then
         self.CurrentWindow:Toggle()
