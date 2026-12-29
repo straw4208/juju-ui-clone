@@ -407,8 +407,8 @@ end
 function Library:CreateWindow(config)
     config = config or {}
 
-    if getgenv()["_SLEEPLESS"] then
-        pcall(getgenv()["_SLEEPLESS"])
+    if _G["_SLEEPLESS"] then
+        pcall(_G["_SLEEPLESS"])
     end
 
     local menu = {
@@ -7218,7 +7218,7 @@ do
             }, {
                 ["button"] = {["confirmation"] = true}
             })["on_clicked"], function()
-                local unload_fn = getgenv()["_SLEEPLESS"]
+                local unload_fn = _G["_SLEEPLESS"]
                 if type(unload_fn) == "function" then
                     unload_fn()
                 end
@@ -8794,8 +8794,8 @@ function window:Destroy()
         end
     end
 
-    if getgenv()["_SLEEPLESS"] then
-        getgenv()["_SLEEPLESS"] = nil
+    if _G["_SLEEPLESS"] then
+        _G["_SLEEPLESS"] = nil
     end
 
     for _, group in pairs(menu["groups"] or {}) do
@@ -8842,7 +8842,7 @@ function window:Destroy()
         "checkmark_image_data", "transparency_image_data", "button_image_data",
         "cog_image_data", "config_image_data", "show_tooltip", "hide_tooltip"
     }) do
-        getgenv()[name] = nil
+        _G[name] = nil
     end
 
     for proxy in pairs(drawn or {}) do
@@ -8858,7 +8858,7 @@ end
 Library.Windows[#Library.Windows + 1] = window
 Library.CurrentWindow = window
 
-getgenv()["_SLEEPLESS"] = function()
+_G["_SLEEPLESS"] = function()
     if Library.CurrentWindow == window then
         pcall(window.Destroy, window)
     end
