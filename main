@@ -7829,6 +7829,139 @@ do
         self["total_y_size"] = total_size
     end
 
+    local function ensure_subtab_layout(tab)
+    if tab._subtab_initialized then
+        return
+    end
+    tab._subtab_initialized = true
+    tab.SubTabs = tab.SubTabs or {}
+    tab.OrderedSubTabs = tab.OrderedSubTabs or {}
+    tab.ActiveSubTab = nil
+
+    local parent_frame = tab["frame"]
+
+    local subtab_bar = drawing_proxy["new"]("Square", {
+        ["Parent"] = parent_frame,
+        ["Position"] = udim2_new(0, 8, 0, 8),
+        ["Size"] = udim2_new(1, -16, 0, 28),
+        ["Color"] = menu["colors"]["section"],
+        ["Transparency"] = 0.85,
+        ["Filled"] = true,
+        ["ZIndex"] = 3,
+        ["Visible"] = true,
+    })
+
+    local content_frame = drawing_proxy["new"]("Square", {
+        ["Parent"] = parent_frame,
+        ["Position"] = udim2_new(0, 0, 0, 42),
+        ["Size"] = udim2_new(1, 0, 1, -42),
+        ["Transparency"] = 0,
+        ["Filled"] = true,
+        ["ZIndex"] = 2,
+        ["Visible"] = true,
+    })
+
+    tab._subtab_bar = subtab_bar
+    tab._subtab_content = content_frame
+end
+
+function obsidian_tab:SelectSubTab(name)
+    ensure_subtab_layout(self)
+    local target = self.SubTabs[name]
+    if not target then
+        return nil
+    end
+
+    self.ActiveSubTab = name
+
+    for sub_name, sub_tab in pairs(self.SubTabs) do
+        local active = (sub_name == name)
+        sub_tab.frame["Visible"] = active
+        if sub_tab.button then
+            sub_tab.button["Color"] = active and menu["colors"]["accent"] or menu["colors"]["section"]
+        end
+        if sub_tab.label then
+            sub_tab.label["Transparency"] = active and 1 or 0.65
+        end
+    end
+
+    return target
+end
+
+function obsidian_tab:AddSubTab(name, icon)
+    ensure_subtab_layout(self)
+
+    local index = #self.OrderedSubTabs + 1
+    local button_width = 96
+    local gap = 6
+    local x_offset = (index - 1) * (button_width + gap)
+
+    local btn = drawing_proxy["new"]("Square", {
+        ["Parent"] = self._subtab_bar,
+        ["Position"] = udim2_new(0, x_offset, 0, 2),
+        ["Size"] = udim2_new(0, button_width, 1, -4),
+        ["Color"] = menu["colors"]["section"],
+        ["Transparency"] = 0.9,
+        ["Filled"] = true,
+        ["ZIndex"] = 4,
+        ["Visible"] = true,
+    })
+
+    local label = drawing_proxy["new"]("Text", {
+        ["Parent"] = btn,
+        ["Position"] = udim2_new(0, 8, 0, 6),
+        ["Text"] = name,
+        ["Color"] = menu["colors"]["text"] or Color3.fromRGB(235, 235, 240),
+        ["Size"] = 12,
+        ["Font"] = 1,
+        ["ZIndex"] = 5,
+        ["Visible"] = true,
+    })
+
+    local sub_frame = drawing_proxy["new"]("Square", {
+        ["Parent"] = self._subtab_content,
+        ["Position"] = udim2_new(0, 0, 0, 0),
+        ["Size"] = udim2_new(1, 0, 1, 0),
+        ["Transparency"] = 0,
+        ["Filled"] = true,
+        ["ZIndex"] = 3,
+        ["Visible"] = false,
+    })
+
+    local sub_tab = setmetatable({
+        Name = name,
+        Icon = icon,
+        ParentTab = self,
+        frame = sub_frame,
+        button = btn,
+        label = label,
+        sections = {},
+        Groupboxes = {},
+    }, { __index = self })
+
+    if btn and btn["object"] and btn["object"]:IsA("GuiObject") then
+        local hit = Instance.new("TextButton")
+        hit.BackgroundTransparency = 1
+        hit.Text = ""
+        hit.Size = UDim2.fromScale(1, 1)
+        hit.ZIndex = 10
+        hit.Parent = btn["object"]
+        hit.MouseButton1Click:Connect(function()
+            self:SelectSubTab(name)
+        end)
+    end
+
+    self.SubTabs[name] = sub_tab
+    self.OrderedSubTabs[index] = sub_tab
+
+    if not self.ActiveSubTab then
+        self:SelectSubTab(name)
+    end
+
+    return sub_tab
+end
+
+
     function groupbox:create_element(info, elements, fake)
         local new_element, total_y_size = element["new"]({
             ["text"] = info["name"],
@@ -8919,6 +9052,20 @@ if groupbox then
     groupbox.AddViewport = section.AddViewport
 end
 
+local function set_viewport_dragging(state)
+    dragging = state == true
+    if menu then
+        menu["dragging_viewport"] = dragging
+    end
+    if Library then
+        Library._viewport_dragging = dragging
+    end
+    if not dragging then
+        last_pos = nil
+    end
+end
+
+
 function obsidian_tab:AddTab(name, icon, subTabs)
     return window:AddTab(name, icon, subTabs)
 end
@@ -9690,6 +9837,10 @@ function Library:Unload()
         self.CurrentWindow:Destroy()
     end
     
+end
+
+if (menu and menu["dragging_viewport"]) or (Library and Library._viewport_dragging) then
+    return
 end
 
 return Library
