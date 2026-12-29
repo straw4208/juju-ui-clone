@@ -7161,8 +7161,7 @@ function Library:CreateWindow(config)
 
         settings_section = create_settings_panel(settings_image, {170})
         menu["settings"][{["name"] = "settings"}] = settings_section
-
-        do
+do
             local menu_keybind = settings_section:create_element({
                 ["name"] = "toggle bind"
             }, {
@@ -7192,48 +7191,26 @@ function Library:CreateWindow(config)
                 ["toggle"] = {["default"] = do_notifications, ["flag"] = "!notifications"}
             })
 
-local function save_menu_data(menu_tbl)
-    if type(writefile) ~= "function" or not http_service then
-        return
-    end
-    if type(makefolder) == "function" and (type(isfolder) ~= "function" or not isfolder("sleepless")) then
-        pcall(makefolder, "sleepless")
-    end
-
-    local payload = {
-        hide_on_load = menu_tbl["hide_on_load"] == true,
-        theme = menu_tbl["theme"] or "",
-        favorites = menu_tbl["favorites"] or {},
-        notifications = menu_references["notifications"] and menu_references["notifications"]:get_toggle() ~= false
-    }
-
-    local ok, encoded = pcall(http_service.JSONEncode, http_service, payload)
-    if ok and type(encoded) == "string" then
-        pcall(writefile, "sleepless/data.dat", encoded)
-    end
-end
-
-menu_references["hide_on_load"] = settings_section:create_element({
-    ["name"] = "hide on load"
-}, {
-    ["toggle"] = {
-        ["default"] = false,
-        ["flag"] = "!hide_on_load",
-        ["callback"] = function(state)
-            menu["hide_on_load"] = state == true
-            save_menu_data(menu)
-        end
-    }
-})
+            menu_references["hide_on_load"] = settings_section:create_element({
+                ["name"] = "hide on load"
+            }, {
+                ["toggle"] = {["default"] = false, ["flag"] = "!hide_on_load"}
+            })
 
             create_connection(menu_references["notifications"]["on_toggle_change"], function(bool)
-                do_notifications = bool
+                do_notifications = bool == true
                 menu["saved"] = true
+                if type(save_menu_data) == "function" then
+                    save_menu_data(menu)
+                end
             end)
 
             create_connection(menu_references["hide_on_load"]["on_toggle_change"], function(bool)
-                menu["hide_on_load"] = bool
+                menu["hide_on_load"] = bool == true
                 menu["saved"] = true
+                if type(save_menu_data) == "function" then
+                    save_menu_data(menu)
+                end
             end)
 
             create_connection(settings_section:create_element({
@@ -7241,7 +7218,10 @@ menu_references["hide_on_load"] = settings_section:create_element({
             }, {
                 ["button"] = {["confirmation"] = true}
             })["on_clicked"], function()
-                getgenv()["_SLEEPLESS"]()
+                local unload_fn = getgenv()["_SLEEPLESS"]
+                if type(unload_fn) == "function" then
+                    unload_fn()
+                end
             end)
         end
 
