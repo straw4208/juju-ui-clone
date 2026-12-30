@@ -1881,12 +1881,13 @@ createMobileButton()
 
     local list_drawings = {}
     local active_binds = {}
+    local list_order = {}
 
     menu["show_bind"] = function(keybind, just_visual)
         local found = nil
 
-        for i = 1, #active_binds do
-            local bind = active_binds[i]
+        for i = 1, #list_order do
+            local bind = list_order[i]
             if bind == keybind then
                 found = i
                 break
@@ -1895,8 +1896,21 @@ createMobileButton()
 
         if not just_visual then
             if not found then
+                list_order[#list_order+1] = keybind
+                found = #list_order
+            end
+
+            local is_active = false
+
+            for i = 1, #active_binds do
+                if active_binds[i] == keybind then
+                    is_active = true
+                    break
+                end
+            end
+
+            if not is_active then
                 active_binds[#active_binds+1] = keybind
-                found = #active_binds
             end
         end
 
@@ -1930,8 +1944,8 @@ createMobileButton()
                 end
             end
 
-            for i = 1, #active_binds do
-                local drawings = list_drawings[active_binds[i]]
+            for i = 1, #list_order do
+                local drawings = list_drawings[list_order[i]]
                 if drawings then
                     local frame = drawings["frame"]
                     local old_position = frame["tween_position"]
@@ -1988,8 +2002,8 @@ createMobileButton()
             end
         end
 
-        for i = 1, #active_binds do
-            menu["show_bind"](active_binds[i], true)
+        for i = 1, #list_order do
+            menu["show_bind"](list_order[i], true)
         end
 
         menu["keybinds_visible"] = true
@@ -2011,8 +2025,8 @@ createMobileButton()
 
         local old_tick = clock()
 
-        for i = 1, #active_binds do
-            local keybind = active_binds[i]
+        for i = 1, #list_order do
+            local keybind = list_order[i]
             menu["hide_bind"](keybind, true)
         end
 
@@ -2329,6 +2343,89 @@ createMobileButton()
             if keybind["value"] then
                 menu["show_bind"](keybind)
             end
+        elseif type == 4 then
+            local keybind_frame = drawing_proxy["new"]("Image", {
+                ["Position"] = udim2_new(0, 0, 0, 25),
+                ["Size"] = udim2_new(0, 74, 0, 18),
+                ["Color"] = menu["colors"]["border"],
+                ["Transparency"] = 0,
+                ["Rounding"] = radius,
+                ["Parent"] = list_frame,
+                ["Data"] = pixel_image_data,
+                ["Visible"] = false
+            })
+
+            local keybind_inside = drawing_proxy["new"]("Image", {
+                ["Position"] = udim2_new(0, 1, 0, 1),
+                ["Size"] = udim2_new(0, 72, 0, 18),
+                ["Color"] = menu["colors"]["background"],
+                ["Transparency"] = 0,
+                ["Rounding"] = radius,
+                ["Data"] = pixel_image_data,
+                ["Parent"] = keybind_frame,
+                ["Visible"] = true
+            })
+
+            local key_text = keybind["key"]
+            local key_name = key_text and (shortened_characters[key_text] or key_text["Name"] and key_text["Name"]:lower()) or "none"
+
+            local value_text = drawing_proxy["new"]("Text", {
+                ["Color"] = menu["colors"]["accent"],
+                ["Text"] = key_name,
+                ["Size"] = 12,
+                ["Font"] = 1,
+                ["Transparency"] = 0,
+                ["Visible"] = true,
+                ["Parent"] = keybind_inside,
+                ["Position"] = udim2_new(0, 3, 0, offset),
+                ["ZIndex"] = 2
+            })
+
+            local keybind_text = drawing_proxy["new"]("Text", {
+                ["Color"] = menu["colors"]["keybind_text"],
+                ["Text"] = element["name"] or "",
+                ["Size"] = 12,
+                ["Font"] = 1,
+                ["Transparency"] = 0,
+                ["Visible"] = true,
+                ["Parent"] = keybind_inside,
+                ["Position"] = udim2_new(0, 23, 0, offset),
+                ["ZIndex"] = 2
+            })
+
+            local keybind_shadow = drawing_proxy["new"]("Image", {
+                ["Parent"] = keybind_frame,
+                ["Data"] = shadow_image_data,
+                ["Rounding"] = 7,
+                ["Color"] = menu["colors"]["shadow"],
+                ["Transparency"] = 0,
+                ["Visible"] = true,
+                ["Position"] = udim2_new(0, 0, 0, 0),
+                ["ZIndex"] = 3
+            })
+
+            local value_bounds = value_text["TextBounds"]["X"]
+            local x_size = value_bounds + keybind_text["TextBounds"]["X"] + 18
+
+            keybind_text["Position"] = udim2_new(0, value_bounds + 13, 0, offset)
+            keybind_frame["Size"] = udim2_new(0, x_size, 0, 18)
+            keybind_inside["Size"] = udim2_new(0, x_size-2, 0, 16)
+
+            local shadow_size = floor(x_size/11)
+            keybind_shadow["Size"] = udim2_new(1, shadow_size - 1, 1, 4)
+            keybind_shadow["Position"] = udim2_new(0, -shadow_size/2, 0, -2)
+
+            list_drawings[keybind] = {
+                ["frame"] = keybind_frame,
+                ["inside"] = keybind_inside,
+                ["text"] = keybind_text,
+                ["value"] = value_text,
+                ["shadow"] = keybind_shadow
+            }
+
+            if keybind["value"] then
+                menu["show_bind"](keybind)
+            end
         end
     end)
 
@@ -2356,11 +2453,32 @@ createMobileButton()
             drawings["text"]["Position"] = udim2_new(0, text_bounds + 13, 0, 2)
             drawings["frame"]["Size"] = udim2_new(0, x_size, 0, 18)
             drawings["inside"]["Size"] = udim2_new(0, x_size-2, 0, 16)
+        elseif type == 4 then
+            local drawings = list_drawings[keybind]
+            if not drawings then
+                return
+            end
+
+            local key_text = keybind["key"]
+            local key_name = key_text and (shortened_characters[key_text] or key_text["Name"] and key_text["Name"]:lower()) or "none"
+
+            drawings["value"]["Text"] = key_name
+
+            local value_bounds = drawings["value"]["TextBounds"]["X"]
+            local x_size = value_bounds + drawings["text"]["TextBounds"]["X"] + 18
+
+            drawings["text"]["Position"] = udim2_new(0, value_bounds + 13, 0, 2)
+            drawings["frame"]["Size"] = udim2_new(0, x_size, 0, 18)
+            drawings["inside"]["Size"] = udim2_new(0, x_size-2, 0, 16)
         end
     end)
 
     create_connection(on_keybind_change, function(keybind, element, activated)
         if menu["keybinds_visible"] then
+            if activated then
+                menu["show_bind"](keybind)
+            end
+        else
             if activated then
                 menu["show_bind"](keybind)
             else
@@ -3380,6 +3498,16 @@ createMobileButton()
     end
 
     local star = "star"
+        local function context_keybind_data()
+            local element = actives["context"]
+
+            if not element then
+                return nil
+            end
+
+            return keybind_data[element] or (element["keybind_id"] and keybind_data[element["keybind_id"]]) or nil
+        end
+
     local context_buttons = {
         [1] = {
             "create keybind",
@@ -3689,7 +3817,72 @@ createMobileButton()
                     close_context()
                 end
             end
-        }
+        },        [8] = {
+            "always",
+            "check",
+            function()
+                local data = context_keybind_data()
+
+                if data then
+                    data["method"] = 2
+                    data:set_activated(true)
+                end
+
+                close_context()
+            end
+        },
+        [9] = {
+            "toggle",
+            "lines",
+            function()
+                local data = context_keybind_data()
+
+                if data then
+                    data["method"] = 1
+                end
+
+                close_context()
+            end
+        },
+        [10] = {
+            "hold",
+            "pointer",
+            function()
+                local data = context_keybind_data()
+
+                if data then
+                    data["method"] = 3
+                    data:set_activated(false)
+                end
+
+                close_context()
+            end
+        },
+        [11] = {
+            "remove key",
+            "trash",
+            function()
+                local element = actives["context"]
+                local data = context_keybind_data()
+
+                if data then
+                    data["key"] = nil
+                end
+
+                if element then
+                    if element["set_key"] then
+                        pcall(function() element:set_key(nil) end)
+                    end
+
+                    if element["keybind_flag"] then
+                        flags[element["keybind_flag"]] = nil
+                    end
+                end
+
+                close_context()
+            end
+        },
+
     }
 
     for i = 1, #context_buttons do
@@ -4198,6 +4391,8 @@ createMobileButton()
         tween(actives["panel"]["search_text"], {Color = menu["colors"]["active_text"]}, circular, out, 0.15)
     end
 
+    local reflow_tab_boxes
+
     local handle_click = LPH_JIT_MAX(function(_, state, input)
         if moving then
             moving:Disconnect()
@@ -4352,7 +4547,38 @@ createMobileButton()
                     end
                 end
 
-                if not viewport_drag then
+                local touch_scroll_target = nil
+
+                if type == Enum["UserInputType"]["Touch"] then
+                    local active_tab = actives["tab"]
+
+                    if active_tab and (active_tab["scroll_max"] or 0) > 0 then
+                        local tab_frame = active_tab["frame"]
+                        local frame_position = tab_frame["real_position"]
+                        local frame_size = tab_frame["real_size"]
+                        local content_top = frame_position["Y"] + (active_tab["section_offset_y"] or 0)
+
+                        if (mouse_position_x > frame_position["X"] and mouse_position_x < frame_position["X"] + frame_size["X"]) and (mouse_position_y > content_top and mouse_position_y < frame_position["Y"] + frame_size["Y"]) then
+                            touch_scroll_target = active_tab
+                        end
+                    end
+                end
+
+                if touch_scroll_target then
+                    local scroll_target = touch_scroll_target
+                    local start_y = mouse_position_y
+                    local start_offset = scroll_target["scroll_offset"] or 0
+
+                    moving = create_connection(menu["pointer_moved"], function()
+                        local new_y = get_mouse_position_cached()["Y"]
+                        local new_offset = clamp(start_offset - (new_y - start_y), 0, scroll_target["scroll_max"] or 0)
+
+                        if new_offset ~= (scroll_target["scroll_offset"] or 0) then
+                            scroll_target["scroll_offset"] = new_offset
+                            reflow_tab_boxes(scroll_target)
+                        end
+                    end)
+                elseif not viewport_drag then
                     moving = create_connection(menu["pointer_moved"], function()
                         if not drag_frame["Visible"] then
                             drag_frame["Visible"] = true
@@ -4989,6 +5215,10 @@ createMobileButton()
             end
         end)
         actives["tab"] = tab
+
+        if tab["OrderedGroupboxes"] and menu["reflow_active_tab"] then
+            menu["reflow_active_tab"]()
+        end
     end
 
     local group_header_height = 30
@@ -5058,6 +5288,10 @@ createMobileButton()
         local size = current_y_offset > 405 and udim2_new(0, menu["width"], 0, 450 + (current_y_offset - 405)) or udim2_new(0, menu["width"], 0, 450)
         drag_frame["Size"] = size
         frame["Size"] = size
+
+        if menu["reflow_active_tab"] then
+            menu["reflow_active_tab"]()
+        end
     end
 
     local group = {}
@@ -6385,6 +6619,10 @@ createMobileButton()
                     start_binding(new_element)
                 end)
 
+                create_right_click_connection(parent, keybind_border, function(position)
+                    open_context({8, 9, 10, 11}, new_element, position)
+                end)
+
                 if properties["flag"] then
                     new_element["keybind_flag"] = properties["flag"]
 
@@ -6398,10 +6636,16 @@ createMobileButton()
                         end
                     }
                     new_element["keybind_id"] = data
+                    keybind_data[data]["type"] = new_element["dropdown_flag"] and 1 or new_element["slider_flag"] and 2 or new_element["toggle_flag"] and 3 or 4
+                    keybind_data[data]["element"] = new_element
+
                     create_connection(new_element["on_key_change"], function(key)
                         keybind_data[data]["key"] = key
                         flags[properties["flag"]] = key
+                        on_keybind_updated:Fire(keybind_data[data], new_element)
                     end)
+
+                    on_keybind_created:Fire(keybind_data[data], new_element)
                 end
             elseif element == "colorpicker" then
                 local transparency = properties["default_transparency"] or 0
@@ -8265,32 +8509,139 @@ end)
         return self:AddGroupbox(name, 2)
     end
 
-    local function reflow_tab_boxes(target)
+    reflow_tab_boxes = function(target)
         if type(target) ~= "table" then return end
         local boxes = target["OrderedGroupboxes"]
         if type(boxes) ~= "table" then return end
 
         local base_offset = target["section_offset_y"] or 0
+        local frame_position = target["frame"] and target["frame"]["real_position"]
+        local frame_size = target["frame"] and target["frame"]["real_size"]
 
-        for side = 1, 2 do
-            local list = boxes[side]
-            if type(list) == "table" then
-                local y = base_offset
+        local content_top, content_bottom
 
-                for i = 1, #list do
-                    local box = list[i]
-                    if box ~= nil and box["visible"] ~= false and box["border"] then
-                        box["border"]["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, y)
-                        y += (box["total_y_size"] or 34) + 8
+        if frame_position and frame_size then
+            content_top = frame_position["Y"] + base_offset
+            content_bottom = frame_position["Y"] + frame_size["Y"] - 4
+        end
+
+        local scroll_offset = target["scroll_offset"] or 0
+        local tallest = base_offset
+
+        for pass = 1, 2 do
+            if pass == 2 and scroll_offset > (target["scroll_max"] or 0) then
+                scroll_offset = target["scroll_max"] or 0
+                target["scroll_offset"] = scroll_offset
+            end
+
+            for side = 1, 2 do
+                local list = boxes[side]
+                if type(list) == "table" then
+                    local y = base_offset
+
+                    for i = 1, #list do
+                        local box = list[i]
+                        if box ~= nil and box["visible"] ~= false and box["border"] then
+                            box["border"]["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, 0, y - scroll_offset)
+                            y += (box["total_y_size"] or 34) + 8
+                        end
+                    end
+
+                    if y > tallest then
+                        tallest = y
+                    end
+                end
+            end
+        end
+
+        local available = 0
+
+        if content_top and content_bottom and content_bottom > content_top then
+            available = content_bottom - content_top
+        end
+
+        target["scroll_max"] = math_max(0, (tallest - base_offset) - available)
+
+        if content_top and content_bottom then
+            for side = 1, 2 do
+                local list = boxes[side]
+                if type(list) == "table" then
+                    for i = 1, #list do
+                        local box = list[i]
+                        if box == nil or not box["border"] then
+                            continue
+                        end
+
+                        local border_position = box["border"]["real_position"]
+                        local border_size = box["border"]["real_size"]
+                        local box_top = border_position["Y"]
+                        local natural_height = (box["total_y_size"] or 34) + (box["IsTabbox"] and 0 or 10)
+                        local box_bottom = box_top + natural_height
+                        local clipped_bottom = box_bottom > content_bottom + 1
+                        local clipped_top = box_top < content_top - 1
+                        local fully_out = box_bottom <= content_top or box_top >= content_bottom
+
+                        box["border"]["Visible"] = (not fully_out) and box["visible"] ~= false
+
+                        if not fully_out then
+                            local target_height = clipped_bottom and (content_bottom - box_top) or natural_height
+
+                            if target_height ~= border_size["Y"] then
+                                box["border"]["Size"] = udim2_new(0.5, -5, 0, target_height)
+                            end
+
+                            local elements = box["elements"]
+
+                            if type(elements) == "table" then
+                                for j = 1, #elements do
+                                    local el = elements[j]
+                                    local el_frame = el["frame"]
+
+                                    if el_frame then
+                                        if clipped_bottom or clipped_top then
+                                            local el_top = el_frame["real_position"]["Y"]
+                                            local el_bottom = el_top + el_frame["real_size"]["Y"] + 6
+                                            el_frame["Visible"] = el_bottom > content_top and el_top < content_bottom and el["visible"] ~= false
+                                        elseif el["visible"] ~= false then
+                                            el_frame["Visible"] = true
+                                        end
+                                    end
+                                end
+                            end
+                        end
                     end
                 end
             end
         end
     end
 
+    menu["reflow_active_tab"] = function()
+        if actives["tab"] then
+            reflow_tab_boxes(actives["tab"])
+        end
+    end
+
     local function register_tab_box(target, box, side)
         target["OrderedGroupboxes"] = target["OrderedGroupboxes"] or {[1] = {}, [2] = {}}
         target["OrderedGroupboxes"][side][#target["OrderedGroupboxes"][side] + 1] = box
+
+        if not target["scroll_bound"] then
+            target["scroll_bound"] = true
+            target["scroll_offset"] = 0
+
+            create_scroll_connection(target["frame"], target["frame"], function(is_up)
+                local max_scroll = target["scroll_max"] or 0
+                if max_scroll <= 0 then return end
+
+                local old_offset = target["scroll_offset"] or 0
+                target["scroll_offset"] = clamp(old_offset + (is_up and -40 or 40), 0, max_scroll)
+
+                if target["scroll_offset"] ~= old_offset then
+                    reflow_tab_boxes(target)
+                end
+            end)
+        end
+
         reflow_tab_boxes(target)
     end
 
@@ -8985,6 +9336,10 @@ end)
             start_binding(el)
         end)
 
+        create_right_click_connection(parent, keybind_border, function(position)
+            open_context({8, 9, 10, 11}, el, position)
+        end)
+
         if properties["flag"] then
             el["keybind_flag"] = properties["flag"]
 
@@ -8999,12 +9354,17 @@ end)
                 end
             }
             el["keybind_id"] = data
+            keybind_data[data]["type"] = el["dropdown_flag"] and 1 or el["slider_flag"] and 2 or el["toggle_flag"] and 3 or 4
+            keybind_data[data]["element"] = el
             flags[properties["flag"]] = properties["default"]
 
             create_connection(el["on_key_change"], function(key)
                 keybind_data[data]["key"] = key
                 flags[properties["flag"]] = key
+                on_keybind_updated:Fire(keybind_data[data], el)
             end)
+
+            on_keybind_created:Fire(keybind_data[data], el)
         end
 
         if properties["no_ui"] then
@@ -10837,21 +11197,7 @@ function window:AddTab(name, icon, subTabs)
     tab["Groupboxes"] = {}
     tab["Parent"] = window
 
-    if icon then
-        local icon_data = icon_aliases[icon:lower()] or "star"
 
-        tab["icon_drawing"] = drawing_proxy["new"]("Image", {
-            ["Parent"] = inside,
-            ["Position"] = tab["position"],
-            ["Size"] = udim2_new(0, 10, 0, 10),
-            ["Color"] = menu["colors"]["image"],
-            ["Data"] = icon_data,
-            ["Transparency"] = 0.5,
-            ["Visible"] = true
-        })
-
-        tab["text"]["Position"] = udim2_new(0, 15, 0, 0)
-    end
 
     for key, method in obsidian_tab do
         if type(method) == "function" then
@@ -10895,10 +11241,6 @@ function window:AddTab(name, icon, subTabs)
         for i = 1, #pending_subtabs do
             tab:AddSubTab(pending_subtabs[i][1], pending_subtabs[i][2])
         end
-    end
-
-    if window["tab_buttons_style"] == "Icon" and icon then
-        tab["text"]["Visible"] = false
     end
 
     return tab
