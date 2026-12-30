@@ -730,7 +730,8 @@ createMobileButton()
         Footer = config["Footer"],
         Tabs = {},
         OrderedTabs = {},
-        SubTabs = {}
+        SubTabs = {},
+        SaveConfigOnUnload = config["SaveConfigOnUnload"]
     }
 
     local menu_references = {}
@@ -1341,7 +1342,71 @@ createMobileButton()
                 real_position = vector2_new((parent_position["X"] + real_parent_size["X"] * position["X"]["Scale"]) + position["X"]["Offset"], (parent_position["Y"] + real_parent_size["Y"] * position["Y"]["Scale"]) + position["Y"]["Offset"])
             end
 
-            proxy["object"]["Position"] = real_position*ui_scale
+            local clip = rawget(proxy, "clip_frame")
+
+            if clip then
+                local clip_offset = rawget(proxy, "clip_offset_y") or 0
+                local scaled_position = real_position*ui_scale
+
+                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale + 0.5))
+
+                local real_size = rawget(proxy, "real_size")
+
+                if type(real_size) == "table" then
+                    local scaled_size = real_size*ui_scale
+
+                    clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 0.5))
+                end
+            end
+
+            local container = nil
+            local container_owner = nil
+
+            if not rawget(proxy, "clip_exempt") then
+                local walk = parent
+
+                while walk do
+                    if rawget(walk, "clip_exempt") then
+                        break
+                    end
+
+                    local frame = rawget(walk, "clip_frame")
+
+                    if frame then
+                        container = frame
+                        container_owner = walk
+                        break
+                    end
+
+                    walk = rawget(walk, "parent")
+                end
+            end
+
+            local object = proxy["object"]
+            local instance = object["instance"]
+
+            if container and instance then
+                if instance["Parent"] ~= container then
+                    instance["Parent"] = container
+                end
+
+                local origin = container_owner["real_position"]*ui_scale
+                local origin_offset = (rawget(container_owner, "clip_offset_y") or 0)*ui_scale
+                local scaled_position = real_position*ui_scale
+
+                object["Position"] = vector2_new(scaled_position["X"] - origin["X"], scaled_position["Y"] - origin["Y"] - origin_offset)
+            else
+                if instance ~= nil then
+                    local current_parent = instance["Parent"]
+
+                    if current_parent ~= nil and current_parent ~= menu["gui"] then
+                        instance["Parent"] = menu["gui"]
+                    end
+                end
+
+                object["Position"] = real_position*ui_scale
+            end
+
             proxy["real_position"] = real_position
 
             local children = proxy["children"]
@@ -3825,7 +3890,12 @@ createMobileButton()
 
                 if data then
                     data["method"] = 2
-                    data:set_activated(true)
+
+                    if data["standalone"] then
+                        data["activated"] = true
+                    else
+                        data:set_activated(true)
+                    end
                 end
 
                 close_context()
@@ -3852,7 +3922,12 @@ createMobileButton()
 
                 if data then
                     data["method"] = 3
-                    data:set_activated(false)
+
+                    if data["standalone"] then
+                        data["activated"] = false
+                    else
+                        data:set_activated(false)
+                    end
                 end
 
                 close_context()
@@ -5129,8 +5204,8 @@ createMobileButton()
 
                     if method == 1 then
                         keybind:set_activated(not keybind["activated"])
-                    else
-                        keybind:set_activated(method == 3 and true or false)
+                    elseif method == 3 then
+                        keybind:set_activated(true)
                     end
                 end
             end
@@ -5149,9 +5224,7 @@ createMobileButton()
 
                 if is_key then
                     local method = keybind["method"]
-                    if method == 2 then
-                        keybind:set_activated(true)
-                    elseif method == 3 then
+                    if method == 3 then
                         keybind:set_activated(false)
                     end
                 end
@@ -5392,12 +5465,30 @@ createMobileButton()
             ["name"] = name
         }
 
+        local tab_clip = create_instance("Frame", {
+            ["BackgroundTransparency"] = 1,
+            ["BorderSizePixel"] = 0,
+            ["ClipsDescendants"] = true,
+            ["Visible"] = true,
+            ["ZIndex"] = 0,
+            ["Parent"] = menu["gui"]
+        })
+
+        rawset(new_tab["frame"], "clip_frame", tab_clip)
+        rawset(new_tab["frame"], "clip_offset_y", new_tab["section_offset_y"] or 0)
+
         new_tab["destroy"] = function(self)
             if not self or not self["text"] then
                 return
             end
             self["text"]:Destroy()
             self["frame"]:Destroy()
+
+            local tab_clip = rawget(self["frame"], "clip_frame")
+
+            if tab_clip then
+                tab_clip:Destroy()
+            end
             if self["icon_drawing"] then self["icon_drawing"]:Destroy() end
             for _, section in self["sections"] do
                 section:destroy()
@@ -6421,10 +6512,39 @@ createMobileButton()
 
                 create_click_connection(parent, slider_border, function(mouse_position)
                     local min, max, decimals = properties["min"], properties["max"], properties["decimals"]
+
+                    local last_click = new_element["__slider_last_click"]
+                    local now = clock()
+
+                    new_element["__slider_last_click"] = now
+
+                    if last_click and now - last_click < 0.35 then
+                        new_element["__slider_last_click"] = nil
+                        new_element:set_slider(properties["default"] or properties["min"])
+                        return
+                    end
+
+                    local fine_base = nil
+                    local fine_x = nil
+
                     moving = create_connection(menu["pointer_moved"], function()
-                        new_element:set_slider(round(min + (max - min) * (get_mouse_position_cached()["X"] - slider_inside["real_position"]["X"])/slider_inside["real_size"]["X"], decimals))
+                        new_element["__slider_last_click"] = nil
+
+                        local mouse_x = get_mouse_position_cached()["X"]
+                        local shift_down = user_input_service["IsKeyDown"] ~= nil and (user_input_service:IsKeyDown(Enum.KeyCode.LeftShift) or user_input_service:IsKeyDown(Enum.KeyCode.RightShift))
+
+                        if shift_down then
+                            new_element:set_slider(round(fine_base + (max - min) * 0.1 * (mouse_x - fine_x)/slider_inside["real_size"]["X"], decimals))
+                        else
+                            new_element:set_slider(round(min + (max - min) * (mouse_x - slider_inside["real_position"]["X"])/slider_inside["real_size"]["X"], decimals))
+                            fine_base = flags[properties["flag"]]
+                            fine_x = mouse_x
+                        end
                     end)
                     new_element:set_slider(round(min + (max - min) * (mouse_position["X"] - slider_inside["real_position"]["X"])/slider_inside["real_size"]["X"], decimals))
+
+                    fine_base = flags[properties["flag"]]
+                    fine_x = mouse_position["X"]
                 end)
 
                 if not info["fake"] then
@@ -6645,8 +6765,11 @@ createMobileButton()
                         ["key"] = properties["default"],
                         ["value"] = true,
                         ["original_value"] = false,
-                        ["set_activated"] = function()
-                            new_element["on_key_press"]:Fire()
+                        ["standalone"] = true,
+                        ["set_activated"] = function(_, activated)
+                            if activated ~= false then
+                                new_element["on_key_press"]:Fire()
+                            end
                         end
                     }
                     new_element["keybind_id"] = data
@@ -8610,6 +8733,36 @@ end)
 
         target["scroll_max"] = math_max(0, (tallest - base_offset) - available)
 
+        local scroll_thumb = target["scroll_thumb"]
+
+        if (target["scroll_max"] or 0) > 0 and content_top and content_bottom and (content_bottom - content_top) > 40 then
+            local track = content_bottom - content_top
+            local content_total = track + target["scroll_max"]
+            local thumb_height = clamp(floor(track * track / content_total + 0.5), 20, track - 10)
+
+            if scroll_thumb == nil then
+                scroll_thumb = drawing_proxy["new"]("Square", {
+                    ["Parent"] = target["frame"],
+                    ["Position"] = udim2_new(1, -4, 0, base_offset),
+                    ["Size"] = udim2_new(0, 2, 0, thumb_height),
+                    ["Color"] = menu["colors"]["accent"],
+                    ["Transparency"] = 0.4,
+                    ["Filled"] = true,
+                    ["ZIndex"] = 8,
+                    ["Visible"] = true
+                })
+                target["scroll_thumb"] = scroll_thumb
+            end
+
+            local ratio = target["scroll_max"] > 0 and (scroll_offset/target["scroll_max"]) or 0
+
+            scroll_thumb["Size"] = udim2_new(0, 2, 0, thumb_height)
+            scroll_thumb["Position"] = udim2_new(1, -4, 0, base_offset + floor((track - thumb_height) * ratio + 0.5))
+            scroll_thumb["Visible"] = true
+        elseif scroll_thumb then
+            scroll_thumb["Visible"] = false
+        end
+
         if content_top and content_bottom then
             for side = 1, 2 do
                 local list = boxes[side]
@@ -8671,8 +8824,14 @@ end)
                 local max_scroll = target["scroll_max"] or 0
                 if max_scroll <= 0 then return end
 
+                local step = 40
+
+                if user_input_service["IsKeyDown"] and (user_input_service:IsKeyDown(Enum.KeyCode.LeftControl) or user_input_service:IsKeyDown(Enum.KeyCode.RightControl)) then
+                    step = 120
+                end
+
                 local old_offset = target["scroll_offset"] or 0
-                target["scroll_offset"] = clamp(old_offset + (is_up and -40 or 40), 0, max_scroll)
+                target["scroll_offset"] = clamp(old_offset + (is_up and -step or step), 0, max_scroll)
 
                 if target["scroll_offset"] ~= old_offset then
                     reflow_tab_boxes(target)
@@ -8751,8 +8910,14 @@ end)
                 local max_scroll = target["scroll_max"] or 0
                 if max_scroll <= 0 then return end
 
+                local step = 40
+
+                if user_input_service["IsKeyDown"] and (user_input_service:IsKeyDown(Enum.KeyCode.LeftControl) or user_input_service:IsKeyDown(Enum.KeyCode.RightControl)) then
+                    step = 120
+                end
+
                 local old_offset = target["scroll_offset"] or 0
-                target["scroll_offset"] = clamp(old_offset + (is_up and -40 or 40), 0, max_scroll)
+                target["scroll_offset"] = clamp(old_offset + (is_up and -step or step), 0, max_scroll)
 
                 if target["scroll_offset"] ~= old_offset then
                     reflow_tab_boxes(target)
@@ -9441,9 +9606,12 @@ end)
                 ["key"] = properties["default"],
                 ["value"] = true,
                 ["original_value"] = false,
+                ["standalone"] = true,
                 ["method"] = (properties["mode"] == "Hold" and 3) or (properties["mode"] == "Always" and 2) or 1,
-                ["set_activated"] = function()
-                    el["on_key_press"]:Fire()
+                ["set_activated"] = function(_, activated)
+                    if activated ~= false then
+                        el["on_key_press"]:Fire()
+                    end
                 end
             }
             el["keybind_id"] = data
@@ -11044,6 +11212,11 @@ end
         tab["subtab_content_offset"] = subtab_content_offset
         tab["section_offset_y"] = subtab_content_offset
 
+        rawset(tab["subtab_bar"], "clip_exempt", true)
+        rawset(tab["subtab_line"], "clip_exempt", true)
+        rawset(tab["frame"], "clip_offset_y", subtab_content_offset)
+        tab["frame"]["Position"] = udim2_new(0, 10, 0, 10)
+
         return tab
     end
 
@@ -11386,6 +11559,15 @@ end
 
     function window:GetConfigLocation()
         return menu["root_folder"]
+    end
+
+    function window:SetSaveOnUnload(name)
+        self.SaveConfigOnUnload = name
+        return self
+    end
+
+    function window:GetSaveOnUnload()
+        return self.SaveConfigOnUnload
     end
 
     function window:Toggle()
@@ -12362,6 +12544,13 @@ function Library:Unload()
     if self._Unloaded then
         return
     end
+
+    local save_win = self.CurrentWindow or (self.Windows or {})[1]
+
+    if save_win and type(save_win.SaveConfigOnUnload) == "string" and save_win.SaveConfigOnUnload ~= "" then
+        pcall(function() self:SaveConfig(save_win.SaveConfigOnUnload) end)
+    end
+
     self._Unloaded = true
 
     self._viewport_dragging = false
