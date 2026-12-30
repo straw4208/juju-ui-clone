@@ -5027,6 +5027,10 @@ createMobileButton()
         context_action_service:BindAction(context_action_click, handle_click, false, Enum["UserInputType"]["MouseButton1"])
         context_action_service:BindAction(context_action_scroll, handle_scroll, false, Enum["UserInputType"]["MouseWheel"])
 
+        if menu["reflow_active_tab"] then
+            menu["reflow_active_tab"]()
+        end
+
         local old_tick = menu_tick + 1
         menu_tick = old_tick
 
@@ -5216,7 +5220,7 @@ createMobileButton()
         end)
         actives["tab"] = tab
 
-        if tab["OrderedGroupboxes"] and menu["reflow_active_tab"] then
+        if menu["reflow_active_tab"] then
             menu["reflow_active_tab"]()
         end
     end
@@ -5561,11 +5565,12 @@ createMobileButton()
         local tab_frame = tab["frame"]
         local y_position = y_position or 0
         local base_offset = tab["section_offset_y"] or 0
+        local natural_size = udim2_new(0.5, -5, size, (y_position ~= 0 and - 10 or 0) - base_offset)
 
         local section_border = drawing_proxy["new"]("Image", {
             ["Parent"] = tab_frame,
             ["Position"] = udim2_new(side == 1 and 0 or 0.5, side == 1 and 0 or 5, y_position, (y_position ~= 0 and 10 or 0) + base_offset),
-            ["Size"] = udim2_new(0.5, -5, size, (y_position ~= 0 and - 10 or 0) - base_offset),
+            ["Size"] = natural_size,
             ["Color"] = menu["colors"]["border"],
             ["Transparency"] = 1,
             ["Rounding"] = radius,
@@ -5626,6 +5631,15 @@ createMobileButton()
         })
 
         new_section["border"] = section_border
+        new_section["__base_offset_y"] = section_border["real_position"]["Y"] - tab_frame["real_position"]["Y"]
+
+        local creation_h = section_border["real_size"]["Y"]
+        new_section["total_y_size"] = creation_h > 20 and creation_h - 10 or 10
+
+        if actives["tab"] == tab and menu["reflow_active_tab"] then
+            menu["reflow_active_tab"]()
+        end
+
         new_section["line_two"] = section_line_two
         new_section["inside"] = section_inside
         new_section["label"] = section_label
@@ -6619,7 +6633,7 @@ createMobileButton()
                     start_binding(new_element)
                 end)
 
-                create_right_click_connection(parent, keybind_border, function(position)
+                create_right_click_connection(parent, frame, function(position)
                     open_context({8, 9, 10, 11}, new_element, position)
                 end)
 
@@ -7167,7 +7181,25 @@ createMobileButton()
         local keybind_inside = drawings["keybind_inside"]
         local keybind_text = drawings["keybind_text"]
 
-        keybind_text["Text"] = value and (shortened_characters[value] and shortened_characters[value] or value["Name"]:lower()) or "none"
+        local key_label = "none"
+
+        if value ~= nil then
+            local label = shortened_characters[value]
+
+            if label == nil then
+                local ok_name = pcall(function() return value["Name"] end)
+
+                if ok_name and type(value["Name"]) == "string" then
+                    label = value["Name"]:lower()
+                end
+            end
+
+            if label ~= nil then
+                key_label = label
+            end
+        end
+
+        keybind_text["Text"] = key_label
 
         local size = keybind_text["TextBounds"]["X"] + 8
 
@@ -7313,6 +7345,10 @@ createMobileButton()
         self["inside"]["Size"] = udim2_new(1, -2, 1, -1)
 
         self["total_y_size"] = total_size
+
+        if menu["reflow_active_tab"] and actives["tab"] == self["tab"] then
+            menu["reflow_active_tab"]()
+        end
     end
 
     function section:destroy()
@@ -8511,8 +8547,7 @@ end)
 
     reflow_tab_boxes = function(target)
         if type(target) ~= "table" then return end
-        local boxes = target["OrderedGroupboxes"]
-        if type(boxes) ~= "table" then return end
+        local boxes = target["OrderedGroupboxes"] or {}
 
         local base_offset = target["section_offset_y"] or 0
         local frame_position = target["frame"] and target["frame"]["real_position"]
@@ -8527,6 +8562,19 @@ end)
 
         local scroll_offset = target["scroll_offset"] or 0
         local tallest = base_offset
+
+        local target_sections = target["sections"]
+        if type(target_sections) == "table" then
+            for _, section in target_sections do
+                if type(section) == "table" and section["border"] and section["scroll_index"] == nil then
+                    local section_h = (section["total_y_size"] or 0) + 10
+                    local section_bottom = (section["__base_offset_y"] or 0) + section_h
+                    if section_bottom > tallest then
+                        tallest = section_bottom
+                    end
+                end
+            end
+        end
 
         for pass = 1, 2 do
             if pass == 2 and scroll_offset > (target["scroll_max"] or 0) then
@@ -8612,6 +8660,76 @@ end)
                     end
                 end
             end
+        end
+
+        local sections = target["sections"]
+        if type(sections) == "table" and not target["scroll_bound"] and target["frame"] then
+            target["scroll_bound"] = true
+            target["scroll_offset"] = target["scroll_offset"] or 0
+
+            create_scroll_connection(target["frame"], target["frame"], function(is_up)
+                local max_scroll = target["scroll_max"] or 0
+                if max_scroll <= 0 then return end
+
+                local old_offset = target["scroll_offset"] or 0
+                target["scroll_offset"] = clamp(old_offset + (is_up and -40 or 40), 0, max_scroll)
+
+                if target["scroll_offset"] ~= old_offset then
+                    reflow_tab_boxes(target)
+                end
+            end)
+        end
+
+        if type(sections) == "table" and content_top and content_bottom then
+            local prev_scroll = target["__section_scroll"] or 0
+            local delta = scroll_offset - prev_scroll
+
+            for _, section in sections do
+                if type(section) == "table" and section["border"] and section["scroll_index"] == nil then
+                    local border = section["border"]
+
+                    if delta ~= 0 then
+                        local pos = rawget(border, "position")
+                        if pos then
+                            border["Position"] = udim2_new(pos["X"]["Scale"], pos["X"]["Offset"], pos["Y"]["Scale"], pos["Y"]["Offset"] - delta)
+                        end
+                    end
+
+                    local top = border["real_position"]["Y"]
+                    local natural_h = (section["total_y_size"] or 0) + 10
+                    local bottom = top + natural_h
+                    local fully_out = bottom <= content_top or top >= content_bottom
+
+                    border["Visible"] = not fully_out
+
+                    if not fully_out then
+                        if bottom > content_bottom + 1 then
+                            border["Size"] = udim2_new(0.5, -5, 0, content_bottom - top)
+                            section["__clipped"] = true
+                        elseif section["__clipped"] then
+                            border["Size"] = udim2_new(0.5, -5, 0, natural_h)
+                            section["__clipped"] = false
+                        end
+
+                        local section_elements = section["elements"]
+
+                        if type(section_elements) == "table" then
+                            for j = 1, #section_elements do
+                                local el = section_elements[j]
+                                local el_frame = el and el["frame"]
+
+                                if el_frame then
+                                    local el_top = el_frame["real_position"]["Y"]
+                                    local el_bottom = el_top + el_frame["real_size"]["Y"] + 6
+                                    el_frame["Visible"] = el_bottom > content_top and el_top < content_bottom and el["visible"] ~= false
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            target["__section_scroll"] = scroll_offset
         end
     end
 
@@ -8962,31 +9080,6 @@ end)
                 ["Visible"] = true,
                 ["ZIndex"] = 5
             })
-
-            if tab_icon then
-                local ok_icon, icon_data = pcall(function()
-                    return (icon_aliases[tab_icon:lower()] or "star")
-                end)
-
-                if not ok_icon then
-                    icon_data = "star"
-                end
-
-                drawing_proxy["new"]("Image", {
-                    ["Parent"] = tab_row,
-                    ["Position"] = udim2_new(0, tab_x, 0, 2),
-                    ["Size"] = udim2_new(0, 10, 0, 10),
-                    ["Color"] = menu["colors"]["image"],
-                    ["Data"] = icon_data,
-                    ["Transparency"] = 0.5,
-                    ["ZIndex"] = 6,
-                    ["Visible"] = true
-                })
-
-                button_text["Position"] = udim2_new(0, tab_x + 13, 0, 0)
-                button_click["Size"] = udim2_new(0, button_text["TextBounds"]["X"] + 17, 0, tab_row_height)
-                tab_x += 13
-            end
 
             self["tab_x"] = tab_x + button_text["TextBounds"]["X"] + 10
 
@@ -9602,6 +9695,10 @@ end)
             default = values[default]
         end
 
+        if props["Multi"] and type(default) == "string" then
+            default = {default}
+        end
+
         local el = groupbox_ref:create_element({
             ["name"] = props["Text"] or props["Title"] or "",
             ["tip"] = props["Tooltip"]
@@ -9736,7 +9833,7 @@ end)
         }, {
             ["textbox"] = {
                 ["flag"] = flag,
-                ["default"] = props["Text"] or props["Default"],
+                ["default"] = props["Default"] or "",
                 ["placeholder"] = props["Placeholder"]
             }
         }, props["Fake"])
@@ -11672,7 +11769,7 @@ local function savable_value(value)
     end
 
     local kind = typeof(value)
-    return kind == "number" or kind == "string" or kind == "boolean" or kind == "table" or kind == "Color3"
+    return kind == "number" or kind == "string" or kind == "boolean" or kind == "table" or kind == "Color3" or kind == "EnumItem"
 end
 
 local function is_internal_flag(flag)
@@ -11782,6 +11879,14 @@ function Library:SetFlag(flag, value)
     local el = element_for_flag(self, flag)
 
     if el ~= nil then
+        local specialized = rawget(el, "toggle_flag") == flag
+            or rawget(el, "slider_flag") == flag
+            or rawget(el, "dropdown_flag") == flag
+            or rawget(el, "color_flag") == flag
+            or rawget(el, "transparency_flag") == flag
+            or rawget(el, "textbox_flag") == flag
+            or rawget(el, "keybind_flag") == flag
+
         local ok = pcall(function()
             if rawget(el, "toggle_flag") == flag and el.set_toggle then
                 el:set_toggle(value)
@@ -11802,7 +11907,7 @@ function Library:SetFlag(flag, value)
             end
         end)
 
-        if not ok and el.set_value then
+        if not ok and not specialized and el.set_value then
             pcall(el.set_value, el, value)
         end
     end
