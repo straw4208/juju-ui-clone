@@ -1216,6 +1216,27 @@ createMobileButton()
     cog_image_data = img.cog
     config_image_data = img.config
     local menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - 575/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
+    local saved_menu_offset = nil
+
+    do
+        local root = menu["root_folder"]
+
+        if type(root) == "string" and root ~= "" and type(isfile) == "function" and type(readfile) == "function" and isfile(root .. "/window_position.txt") then
+            local ok, raw = pcall(readfile, root .. "/window_position.txt")
+
+            if ok and type(raw) == "string" then
+                local saved_x = tonumber(raw:match("x=(%-?%d+)"))
+                local saved_y = tonumber(raw:match("y=(%-?%d+)"))
+                local viewport = get_viewport_size_cached()
+
+                if saved_x and saved_y then
+                    saved_x = clamp(saved_x, -475, viewport["X"] - 100)
+                    saved_y = clamp(saved_y, -390, viewport["Y"] - 60)
+                    saved_menu_offset = {saved_x, saved_y}
+                end
+            end
+        end
+    end
 
     local last_known_viewport = get_viewport_size_cached()
 
@@ -1454,6 +1475,17 @@ createMobileButton()
             proxy["object"]["Size"] = real_size*ui_scale
             proxy["real_size"] = real_size
 
+            local clip = rawget(proxy, "clip_frame")
+
+            if clip then
+                local clip_offset = (rawget(proxy, "clip_offset_y") or 0)*ui_scale
+                local scaled_size = real_size*ui_scale
+                local scaled_position = proxy["real_position"]*ui_scale
+
+                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset + 0.5))
+                clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset + 0.5))
+            end
+
             local children = proxy["children"]
             for i = 1, #children do
                 local child = children[i]
@@ -1562,7 +1594,12 @@ createMobileButton()
 
     menu["sidebar"] = math_max(145, 65 + floor(ui.sleepless_text["TextBounds"]["X"]))
     menu["width"] = 475 + menu["sidebar"]
-    menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - menu["width"]/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
+
+    if saved_menu_offset then
+        menu_position = udim2_new(0, saved_menu_offset[1], 0, saved_menu_offset[2])
+    else
+        menu_position = udim2_new(0, get_viewport_size_cached()["X"]/2 - menu["width"]/2, 0, get_viewport_size_cached()["Y"]/2 - 450*0.5)
+    end
     ui.frame["Position"] = menu_position
 
     ui.right_side = drawing_proxy["new"]("Square", {
@@ -4468,10 +4505,39 @@ createMobileButton()
 
     local reflow_tab_boxes
 
+    local window_drag_active = false
+
+    menu["save_window_position"] = function()
+        local root = menu["root_folder"]
+
+        if type(root) ~= "string" or root == "" or type(writefile) ~= "function" then
+            return
+        end
+
+        local position = menu_position
+
+        if type(position) ~= "table" then
+            return
+        end
+
+        pcall(function()
+            if type(makefolder) == "function" then
+                pcall(makefolder, root)
+            end
+
+            writefile(root .. "/window_position.txt", "x=" .. floor(position["X"]["Offset"] + 0.5) .. " y=" .. floor(position["Y"]["Offset"] + 0.5))
+        end)
+    end
+
     local handle_click = LPH_JIT_MAX(function(_, state, input)
         if moving then
             moving:Disconnect()
             moving = nil
+
+            if window_drag_active then
+                window_drag_active = false
+                pcall(menu["save_window_position"])
+            end
 
             if drag_frame["Visible"] then
                 frame["Position"] = menu_position
@@ -4656,6 +4722,7 @@ createMobileButton()
                 elseif not viewport_drag then
                     moving = create_connection(menu["pointer_moved"], function()
                         if not drag_frame["Visible"] then
+                            window_drag_active = true
                             drag_frame["Visible"] = true
                             tween(drag_frame, show_transparency, circular, out, 0.05)
                             tween(drag_logo, show_transparency, circular, out, 0.05)
@@ -4671,6 +4738,12 @@ createMobileButton()
 
                         local new_mouse_position = get_mouse_position_cached()
                         local new_position = udim2_new(0, fake_menu_position["X"] - (mouse_position_x - new_mouse_position["X"]), 0, fake_menu_position["Y"] - (mouse_position_y - new_mouse_position["Y"]))
+                        local drag_viewport = get_viewport_size_cached()
+                        local drag_window_size = frame["real_size"]
+
+                        if drag_window_size ~= nil and drag_window_size["X"] ~= nil then
+                            new_position = udim2_new(0, clamp(new_position["X"]["Offset"], -(drag_window_size["X"] - 100), drag_viewport["X"] - 100), 0, clamp(new_position["Y"]["Offset"], -(drag_window_size["Y"] - 60), drag_viewport["Y"] - 60))
+                        end
 
                         if abs(menu_position["X"]["Offset"]-new_position["X"]["Offset"]) > 1.1 or abs(menu_position["Y"]["Offset"]-new_position["Y"]["Offset"]) > 1.1 then
                             drag_frame["Position"] = new_position
@@ -4972,6 +5045,11 @@ createMobileButton()
         if moving then
             moving:Disconnect()
             moving = nil
+
+            if window_drag_active then
+                window_drag_active = false
+                pcall(menu["save_window_position"])
+            end
         end
 
         if drag_frame["Visible"] then
@@ -5195,6 +5273,20 @@ createMobileButton()
         local user_input_type = input["UserInputType"]
 
         if not gpe then
+            if input["KeyCode"] == Enum.KeyCode.Escape and actives["binding"] == nil then
+                if actives["dropdown"] then
+                    close_dropdown(actives["dropdown"])
+                end
+
+                if actives["context"] then
+                    close_context()
+                end
+
+                if actives["colorpicker"] then
+                    close_colorpicker()
+                end
+            end
+
             for element, keybind in keybind_data do
                 local key = keybind["key"]
                 local is_key = user_input_type == key or input["KeyCode"] == key
@@ -5470,12 +5562,24 @@ createMobileButton()
             ["BorderSizePixel"] = 0,
             ["ClipsDescendants"] = true,
             ["Visible"] = true,
-            ["ZIndex"] = 0,
+            ["ZIndex"] = 21,
             ["Parent"] = menu["gui"]
         })
 
         rawset(new_tab["frame"], "clip_frame", tab_clip)
         rawset(new_tab["frame"], "clip_offset_y", new_tab["section_offset_y"] or 0)
+
+        local clip_offset = new_tab["section_offset_y"] or 0
+        local frame_real_position = new_tab["frame"]["real_position"]
+        local frame_real_size = new_tab["frame"]["real_size"]
+
+        if type(frame_real_position) == "table" and type(frame_real_size) == "table" then
+            local scaled_position = frame_real_position*ui_scale
+            local scaled_size = frame_real_size*ui_scale
+
+            tab_clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale + 0.5))
+            tab_clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 0.5))
+        end
 
         new_tab["destroy"] = function(self)
             if not self or not self["text"] then
@@ -8140,6 +8244,47 @@ do
                 ["toggle"] = {["default"] = do_notifications, ["flag"] = "!notifications"}
             })
 
+local function write_hide_state(val)
+    local root = menu["root_folder"]
+
+    if type(root) ~= "string" or root == "" or type(writefile) ~= "function" then
+        return
+    end
+
+    pcall(function()
+        if type(makefolder) == "function" then
+            pcall(makefolder, root)
+        end
+
+        writefile(root .. "/menu_state.txt", val == true and "true" or "false")
+    end)
+end
+
+local function read_hide_state()
+    local root = menu["root_folder"]
+
+    if type(root) ~= "string" or root == "" or type(isfile) ~= "function" or type(readfile) ~= "function" then
+        return nil
+    end
+
+    local path = root .. "/menu_state.txt"
+
+    if not isfile(path) then
+        return nil
+    end
+
+    local ok, raw = pcall(readfile, path)
+
+    if ok and type(raw) == "string" and raw:find("true") then
+        return true
+    end
+
+    return false
+end
+
+menu["write_hide_state"] = write_hide_state
+menu["read_hide_state"] = read_hide_state
+
 menu_references["hide_on_load"] = settings_section:create_element({
     ["name"] = "hide on load"
 }, {
@@ -8149,6 +8294,7 @@ menu_references["hide_on_load"] = settings_section:create_element({
         ["callback"] = function(state)
             local val = type(state) == "table" and (state.state or state.value or state[1]) or state
             val = val == true
+            write_hide_state(val)
             if Window then
                 if val then
                     Window:Hide()
@@ -8179,6 +8325,10 @@ task.defer(function()
     local should_hide = false
     local el = menu_references["hide_on_load"]
 
+    if read_hide_state() == true then
+        should_hide = true
+    end
+
     if el and type(el.GetValue) == "function" then
         local ok, val = pcall(el.GetValue, el)
         if ok and val == true then should_hide = true end
@@ -8191,6 +8341,12 @@ task.defer(function()
 
     if not should_hide and type(flags) == "table" then
         should_hide = flags["hide_on_load"] == true
+    end
+
+    if el and should_hide then
+        pcall(function()
+            el:set_toggle(true)
+        end)
     end
 
     if should_hide then
@@ -8824,14 +8980,8 @@ end)
                 local max_scroll = target["scroll_max"] or 0
                 if max_scroll <= 0 then return end
 
-                local step = 40
-
-                if user_input_service["IsKeyDown"] and (user_input_service:IsKeyDown(Enum.KeyCode.LeftControl) or user_input_service:IsKeyDown(Enum.KeyCode.RightControl)) then
-                    step = 120
-                end
-
                 local old_offset = target["scroll_offset"] or 0
-                target["scroll_offset"] = clamp(old_offset + (is_up and -step or step), 0, max_scroll)
+                target["scroll_offset"] = clamp(old_offset + (is_up and -60 or 60), 0, max_scroll)
 
                 if target["scroll_offset"] ~= old_offset then
                     reflow_tab_boxes(target)
@@ -8910,14 +9060,8 @@ end)
                 local max_scroll = target["scroll_max"] or 0
                 if max_scroll <= 0 then return end
 
-                local step = 40
-
-                if user_input_service["IsKeyDown"] and (user_input_service:IsKeyDown(Enum.KeyCode.LeftControl) or user_input_service:IsKeyDown(Enum.KeyCode.RightControl)) then
-                    step = 120
-                end
-
                 local old_offset = target["scroll_offset"] or 0
-                target["scroll_offset"] = clamp(old_offset + (is_up and -step or step), 0, max_scroll)
+                target["scroll_offset"] = clamp(old_offset + (is_up and -60 or 60), 0, max_scroll)
 
                 if target["scroll_offset"] ~= old_offset then
                     reflow_tab_boxes(target)
