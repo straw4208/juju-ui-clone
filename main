@@ -3825,6 +3825,8 @@ createMobileButton()
         actives["context"] = nil
     end
 
+    local picker_size = 163
+
     local colorpicker_border = drawing_proxy["new"]("Image", {
         ["Active"] = menu["touch_only"],
         ["Position"] = udim2_new(0, 0, 0, 14),
@@ -3941,11 +3943,81 @@ createMobileButton()
         ["ZIndex"] = 1002
     })
 
+    local colorpicker_title = drawing_proxy["new"]("Text", {
+        ["Color"] = menu["colors"]["inactive_text"],
+        ["Text"] = "",
+        ["Size"] = 12,
+        ["Font"] = 1,
+        ["Transparency"] = 1,
+        ["Visible"] = true,
+        ["Parent"] = colorpicker_inside,
+        ["Center"] = true,
+        ["ZIndex"] = 1002,
+        ["Position"] = udim2_new(0.5, 0, 0, picker_size + 50)
+    })
+
+    local colorpicker_grip = drawing_proxy["new"]("Square", {
+        ["Parent"] = colorpicker_border,
+        ["Position"] = udim2_new(1, -12, 1, -6),
+        ["Size"] = udim2_new(0, 12, 0, 6),
+        ["Color"] = menu["colors"]["inactive_text"],
+        ["Transparency"] = 1,
+        ["Filled"] = true,
+        ["Visible"] = false,
+        ["ZIndex"] = 1004
+    })
+
+    local function apply_picker_geometry(element)
+        local active_picker = element or actives["colorpicker"]
+        local title = active_picker and active_picker["colorpicker_title"]
+
+        colorpicker_border["Size"] = udim2_new(0, picker_size + 22, 0, picker_size + 58)
+        colorpicker_saturation_background["Size"] = udim2_new(0, picker_size, 0, picker_size)
+        colorpicker_saturation["Size"] = udim2_new(0, picker_size, 0, picker_size)
+        colorpicker_transparency["Position"] = udim2_new(0, 10, 0, picker_size + 20)
+        colorpicker_transparency["Size"] = udim2_new(0, picker_size, 0, 8)
+        colorpicker_hue["Position"] = udim2_new(0, 10, 0, picker_size + 38)
+        colorpicker_hue["Size"] = udim2_new(0, picker_size, 0, 8)
+        colorpicker_grip["Position"] = udim2_new(1, -12, 1, -6)
+
+        if title ~= nil and title ~= "" then
+            colorpicker_title["Text"] = tostring(title)
+            colorpicker_title["Position"] = udim2_new(0.5, 0, 0, picker_size + 50)
+            colorpicker_title["Visible"] = true
+        else
+            colorpicker_title["Visible"] = false
+        end
+    end
+
+    create_click_connection(colorpicker_border, colorpicker_grip, function()
+        if actives["colorpicker"] == nil or actives["colorpicker"]["colorpicker_resizable"] ~= true then
+            return
+        end
+
+        local start_position = get_mouse_position_cached()
+        local start_x = start_position["X"]
+        local start_y = start_position["Y"]
+        local base_size = picker_size
+
+        moving = create_connection(menu["pointer_moved"], function()
+            local position = get_mouse_position_cached()
+            local new_size = base_size + math_max(position["X"] - start_x, position["Y"] - start_y)
+
+            new_size = clamp(floor(new_size + 0.5), 163, 420)
+
+            if new_size ~= picker_size then
+                picker_size = new_size
+                actives["colorpicker"]["picker_size"] = picker_size
+                apply_picker_geometry()
+            end
+        end)
+    end)
+
     local set_colorpicker_color = function(color, set)
         colorpicker_saturation["Color"] = Color3.fromHSV(actives["colorpicker_hue"], 1, 1)
 
-        tween(colorpicker_hue_dragger, {tween_position = udim2_new(0, clamp(actives["colorpicker_hue"] * 163, 6, 157), 0, 4)}, circular, out, 0.1)
-        tween(colorpicker_saturation_dragger, {tween_position = udim2_new(0, clamp(actives["colorpicker_saturation"] * 163, 6, 157), 0, clamp((1 - actives["colorpicker_value"]) * 163, 6, 157))}, circular, out, 0.1)
+        tween(colorpicker_hue_dragger, {tween_position = udim2_new(0, clamp(actives["colorpicker_hue"] * picker_size, 6, picker_size - 6), 0, 4)}, circular, out, 0.1)
+        tween(colorpicker_saturation_dragger, {tween_position = udim2_new(0, clamp(actives["colorpicker_saturation"] * picker_size, 6, picker_size - 6), 0, clamp((1 - actives["colorpicker_value"]) * picker_size, 6, picker_size - 6))}, circular, out, 0.1)
 
         if set then
             actives["colorpicker"]:set_colorpicker(color)
@@ -3953,7 +4025,7 @@ createMobileButton()
     end
 
     local set_colorpicker_transparency = function(transparency, set)
-        tween(colorpicker_transparency_dragger, {tween_position = udim2_new(0, clamp((1 - transparency) * 163, 6, 157), 0, 4)}, circular, out, 0.1)
+        tween(colorpicker_transparency_dragger, {tween_position = udim2_new(0, clamp((1 - transparency) * picker_size, 6, picker_size - 6), 0, 4)}, circular, out, 0.1)
 
         if set then
             actives["colorpicker"]:set_colorpicker_transparency(transparency)
@@ -3965,16 +4037,16 @@ createMobileButton()
         local frame_position_x = frame_position["X"]
         local frame_position_y = frame_position["Y"]
 
-        actives["colorpicker_saturation"] = clamp((position["X"] - frame_position_x) / 163, 0, 1)
-        actives["colorpicker_value"] = clamp((163 - (position["Y"] - frame_position_y)) / 163, 0, 1)
+        actives["colorpicker_saturation"] = clamp((position["X"] - frame_position_x) / picker_size, 0, 1)
+        actives["colorpicker_value"] = clamp((picker_size - (position["Y"] - frame_position_y)) / picker_size, 0, 1)
 
         set_colorpicker_color(Color3.fromHSV(actives["colorpicker_hue"], actives["colorpicker_saturation"], actives["colorpicker_value"]), true)
 
         moving = create_connection(menu["pointer_moved"], function()
             local position = get_mouse_position_cached()
 
-            actives["colorpicker_saturation"] = clamp((position["X"] - frame_position_x) / 163, 0, 1)
-            actives["colorpicker_value"] = clamp((163 - (position["Y"] - frame_position_y)) / 163, 0, 1)
+            actives["colorpicker_saturation"] = clamp((position["X"] - frame_position_x) / picker_size, 0, 1)
+            actives["colorpicker_value"] = clamp((picker_size - (position["Y"] - frame_position_y)) / picker_size, 0, 1)
 
             set_colorpicker_color(Color3.fromHSV(actives["colorpicker_hue"], actives["colorpicker_saturation"], actives["colorpicker_value"]), true)
         end)
@@ -3983,12 +4055,12 @@ createMobileButton()
     create_click_connection(colorpicker_border, colorpicker_hue, function(position)
         local frame_position_x = colorpicker_hue["real_position"]["X"]
 
-        actives["colorpicker_hue"] = clamp((position["X"] - frame_position_x) / 163, 0, 1)
+        actives["colorpicker_hue"] = clamp((position["X"] - frame_position_x) / picker_size, 0, 1)
 
         set_colorpicker_color(Color3.fromHSV(actives["colorpicker_hue"], actives["colorpicker_saturation"], actives["colorpicker_value"]), true)
 
         moving = create_connection(menu["pointer_moved"], function()
-            actives["colorpicker_hue"] = clamp((get_mouse_position_cached()["X"] - frame_position_x) / 158, 0, 1)
+            actives["colorpicker_hue"] = clamp((get_mouse_position_cached()["X"] - frame_position_x) / picker_size, 0, 1)
             set_colorpicker_color(Color3.fromHSV(actives["colorpicker_hue"], actives["colorpicker_saturation"], actives["colorpicker_value"]), true)
         end)
     end)
@@ -3996,10 +4068,10 @@ createMobileButton()
     create_click_connection(colorpicker_border, colorpicker_transparency, function(position)
         local frame_position_x = colorpicker_transparency["real_position"]["X"]
 
-        set_colorpicker_transparency(clamp(1 - (position["X"] - frame_position_x) / 163, 0, 1), true)
+        set_colorpicker_transparency(clamp(1 - (position["X"] - frame_position_x) / picker_size, 0, 1), true)
 
         moving = create_connection(menu["pointer_moved"], function()
-            set_colorpicker_transparency(clamp(1 - (get_mouse_position_cached()["X"] - frame_position_x) / 163, 0, 1), true)
+            set_colorpicker_transparency(clamp(1 - (get_mouse_position_cached()["X"] - frame_position_x) / picker_size, 0, 1), true)
         end)
     end)
 
@@ -4024,6 +4096,10 @@ createMobileButton()
         elseif y_overlap < -y_size then
             position+=vector2_new(0, y_overlap + 5)
         end
+
+        picker_size = element["picker_size"] or 163
+        colorpicker_grip["Visible"] = element["colorpicker_resizable"] == true
+        apply_picker_geometry(element)
 
         colorpicker_border["Visible"] = true
         colorpicker_border["Position"] = udim2_new(0, x_position, 0, position["Y"] - 5)
@@ -5859,6 +5935,32 @@ createMobileButton()
         end
     end
 
+    local function relayout_row_addons(el)
+        local drawings = el["drawings"]
+        if drawings == nil then
+            return
+        end
+
+        local keybind_border = drawings["keybind_border"]
+        local colorpicker_border = drawings["colorpicker_border"]
+
+        if not keybind_border and not colorpicker_border then
+            return
+        end
+
+        local offset = 0
+
+        if keybind_border then
+            offset = keybind_border["real_size"]["X"]
+            keybind_border["Position"] = udim2_new(1, -offset, 0, 0)
+            offset += 6
+        end
+
+        if colorpicker_border then
+            colorpicker_border["Position"] = udim2_new(1, -(offset + 25), 0, 0)
+        end
+    end
+
     function element.new(info, elements)
         local position = info["position"]
         local parent = info["parent"]
@@ -5889,6 +5991,7 @@ createMobileButton()
             },
             ["frame"] = frame,
             ["parent"] = parent,
+            ["zindex"] = zindex,
             ["visible"] = true,
             ["section"] = info["section"],
             ["name"] = info["text"],
@@ -6356,6 +6459,8 @@ createMobileButton()
 
                 new_element["transparency_flag"] = properties["transparency_flag"]
                 new_element["color_flag"] = properties["color_flag"]
+                new_element["colorpicker_resizable"] = properties["resizable"] == true
+                new_element["colorpicker_title"] = properties["title"]
                 new_element["on_transparency_change"] = signal["new"]()
                 new_element["on_color_change"] = signal["new"]()
 
@@ -6534,7 +6639,11 @@ createMobileButton()
             end
         end
 
-        local panel = info["section"] and info["section"]["panel"]
+            if new_element["drawings"]["keybind_border"] or new_element["drawings"]["colorpicker_border"] then
+            relayout_row_addons(new_element)
+        end
+
+    local panel = info["section"] and info["section"]["panel"]
 
         if panel then
             local function belongs_to(object)
@@ -6821,6 +6930,8 @@ createMobileButton()
         keybind_border["Size"] = udim2_new(0, size, 0, 12)
         keybind_border["Position"] = udim2_new(1, -size, 0, 0)
         keybind_inside["Size"] = udim2_new(0, size-2, 0, 10)
+
+        relayout_row_addons(self)
         keybind_text["Position"] = udim2_new(0, (size-2)/2, 0, -2)
 
         local flag = self["keybind_flag"]
@@ -8702,6 +8813,217 @@ end)
         return new_element, total_y_size
     end
 
+    local function normalize_props(first, second)
+        if type(first) == "string" then
+            local props = type(second) == "table" and second or {}
+
+            if props["Flag"] == nil then
+                props["Flag"] = first
+            end
+
+            if props["Text"] == nil then
+                props["Text"] = first
+            end
+
+            return props
+        end
+
+        if type(first) == "table" then
+            return first
+        end
+
+        return type(second) == "table" and second or {}
+    end
+
+    local function attach_colorpicker_row(el, properties)
+        local frame = el["frame"]
+        local parent = el["parent"] or frame
+        local zindex = el["zindex"] or 1
+
+        local transparency = properties["default_transparency"] or 0
+        local color = properties["default_color"] or color3_fromrgb(255, 0, 0)
+
+        local colorpicker_border = drawing_proxy["new"]("Image", {
+            ["Parent"] = frame,
+            ["Position"] = udim2_new(1, -25, 0, 0),
+            ["Size"] = udim2_new(0, 25, 0, 12),
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = zindex + 1,
+            ["Visible"] = true
+        })
+        local colorpicker_inside = drawing_proxy["new"]("Image", {
+            ["Parent"] = colorpicker_border,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["Color"] = menu["colors"]["background"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = zindex + 2,
+            ["Visible"] = true
+        })
+        local colorpicker_transparency = drawing_proxy["new"]("Image", {
+            ["Parent"] = colorpicker_inside,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["Color"] = color3_fromrgb(255, 255, 255),
+            ["Transparency"] = -transparency+1,
+            ["Rounding"] = radius,
+            ["Data"] = transparency_image_data,
+            ["ZIndex"] = zindex + 3,
+            ["Visible"] = true
+        })
+        local colorpicker_fill = drawing_proxy["new"]("Image", {
+            ["Parent"] = colorpicker_transparency,
+            ["Position"] = udim2_new(0, 0, 0, 0),
+            ["Size"] = udim2_new(1, 0, 1, 0),
+            ["Color"] = color,
+            ["Transparency"] = 1,
+            ["Rounding"] = 2,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = zindex + 3,
+            ["Visible"] = true
+        })
+
+        el["drawings"]["colorpicker_transparency"] = colorpicker_transparency
+        el["drawings"]["colorpicker_border"] = colorpicker_border
+        el["drawings"]["colorpicker_inside"] = colorpicker_inside
+        el["drawings"]["colorpicker_fill"] = colorpicker_fill
+
+        el["transparency_flag"] = properties["transparency_flag"]
+        el["color_flag"] = properties["color_flag"]
+        el["colorpicker_resizable"] = properties["resizable"] == true
+        el["colorpicker_title"] = properties["title"]
+        el["on_transparency_change"] = signal["new"]()
+        el["on_color_change"] = signal["new"]()
+
+        create_hover_connection(parent, colorpicker_border, function()
+            tween(colorpicker_border, {Color = menu["colors"]["highlighted"]}, circular, out, 0.17)
+        end, function()
+            tween(colorpicker_border, {Color = menu["colors"]["border"]}, circular, out, 0.17)
+        end)
+
+        create_click_connection(parent, colorpicker_border, function()
+            open_colorpicker(el)
+        end)
+
+        create_right_click_connection(parent, colorpicker_border, function(position)
+            open_context({7,3,4}, el, position)
+        end)
+
+        el:set_colorpicker(color)
+        el:set_colorpicker_transparency(transparency)
+
+        relayout_row_addons(el)
+
+        return el
+    end
+
+    local function attach_keybind_row(el, properties)
+        local frame = el["frame"]
+        local parent = el["parent"] or frame
+        local zindex = el["zindex"] or 1
+
+        local keybind_border = drawing_proxy["new"]("Image", {
+            ["Parent"] = frame,
+            ["Position"] = udim2_new(1, -40, 0, 0),
+            ["Size"] = udim2_new(0, 40, 0, 12),
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = zindex + 1,
+            ["Visible"] = true
+        })
+        local keybind_inside = drawing_proxy["new"]("Image", {
+            ["Parent"] = keybind_border,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["Color"] = menu["colors"]["background"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = zindex + 2,
+            ["Visible"] = true
+        })
+        local keybind_text = drawing_proxy["new"]("Text", {
+            ["Color"] = menu["colors"]["dark_text"],
+            ["Text"] = "none",
+            ["Size"] = 12,
+            ["Font"] = 1,
+            ["Transparency"] = 1,
+            ["Visible"] = true,
+            ["Parent"] = keybind_inside,
+            ["Center"] = true,
+            ["ZIndex"] = zindex + 3,
+            ["Position"] = udim2_new(0.5, 0, 0, -1)
+        })
+
+        local size = keybind_text["TextBounds"]["X"] + 8
+
+        keybind_border["Size"] = udim2_new(0, size, 0, 12)
+        keybind_border["Position"] = udim2_new(1, -size, 0, 0)
+        keybind_inside["Size"] = udim2_new(0, size-2, 0, 10)
+
+        el["drawings"]["keybind_border"] = keybind_border
+        el["drawings"]["keybind_inside"] = keybind_inside
+        el["drawings"]["keybind_text"] = keybind_text
+        el["on_key_change"] = signal["new"]()
+        el["on_key_press"] = signal["new"]()
+        el["Mode"] = properties["mode"] or "Toggle"
+
+        create_hover_connection(parent, keybind_border, function()
+            tween(keybind_border, {Color = menu["colors"]["highlighted"]}, circular, out, 0.17)
+        end, function()
+            tween(keybind_border, {Color = menu["colors"]["border"]}, circular, out, 0.17)
+        end)
+
+        create_click_connection(parent, keybind_border, function()
+            start_binding(el)
+        end)
+
+        if properties["flag"] then
+            el["keybind_flag"] = properties["flag"]
+
+            local data = math_random(9000000,90000000)
+            keybind_data[data] = {
+                ["key"] = properties["default"],
+                ["value"] = true,
+                ["original_value"] = false,
+                ["method"] = (properties["mode"] == "Hold" and 3) or (properties["mode"] == "Always" and 2) or 1,
+                ["set_activated"] = function()
+                    el["on_key_press"]:Fire()
+                end
+            }
+            el["keybind_id"] = data
+            flags[properties["flag"]] = properties["default"]
+
+            create_connection(el["on_key_change"], function(key)
+                keybind_data[data]["key"] = key
+                flags[properties["flag"]] = key
+            end)
+        end
+
+        if properties["no_ui"] then
+            keybind_border["Visible"] = false
+            keybind_inside["Visible"] = false
+            keybind_text["Visible"] = false
+        end
+
+        if properties["default"] then
+            pcall(function()
+                el:set_key(properties["default"])
+            end)
+        end
+
+        relayout_row_addons(el)
+
+        return el
+    end
+
     local function finalize(el, flag, kind, text)
         el["Flag"] = flag
         el["Type"] = kind
@@ -8769,6 +9091,78 @@ end)
             end)
             return self
         end
+
+        el["AddColorPicker"] = function(self, first, second)
+            if self["drawings"]["colorpicker_border"] then
+                return self
+            end
+
+            local props = normalize_props(first, second)
+            local color_flag = props["Flag"] or (flag .. "_color")
+            local transparency_flag = props["TransparencyFlag"] or (color_flag .. "_transparency")
+
+            attach_colorpicker_row(self, {
+                ["default_color"] = props["Default"],
+                ["default_transparency"] = props["Transparency"] or 0,
+                ["transparency_flag"] = transparency_flag,
+                ["color_flag"] = color_flag,
+                ["title"] = props["Title"],
+                ["resizable"] = props["Resizable"]
+            })
+
+            Library.Options[color_flag] = self
+            self["ColorPicker"] = self
+            return self
+        end
+
+        el["AddKeyPicker"] = function(self, first, second)
+            if self["drawings"]["keybind_border"] then
+                return self
+            end
+
+            local props = normalize_props(first, second)
+            local key_flag = props["Flag"] or (flag .. "_key")
+
+            attach_keybind_row(self, {
+                ["flag"] = key_flag,
+                ["default"] = props["Default"],
+                ["mode"] = props["Mode"],
+                ["no_ui"] = props["NoUI"]
+            })
+
+            if props["SyncToggleState"] and self["set_toggle"] then
+                create_connection(self["on_key_press"], function()
+                    self:set_toggle(not flags[flag])
+                end)
+            end
+
+            self["OnPressed"] = function(_, callback)
+                if callback then
+                    create_connection(self["on_key_press"], callback)
+                end
+                return self
+            end
+
+            Library.Options[key_flag] = self
+            self["KeyPicker"] = self
+            return self
+        end
+
+        el["AddDependencyBox"] = function(self, expected)
+            local section = self["section"]
+
+            if type(section) ~= "table" or type(section["AddDependencyBox"]) ~= "function" then
+                return nil
+            end
+
+            local box = section:AddDependencyBox()
+
+            if box then
+                box:SetupDependencies({{self, expected == nil and true or expected}})
+            end
+
+            return box
+        end
     end
 
     local function make_toggle(groupbox_ref, props)
@@ -8791,52 +9185,6 @@ end)
 
         if props["Callback"] then
             el:OnChanged(props["Callback"])
-        end
-
-        el["AddColorPicker"] = function(self, picker)
-            picker = picker or {}
-            local color_flag = picker["Flag"] or (flag.."_color")
-            local transparency_flag = color_flag.."_transparency"
-
-            local cp = make_colorpicker(groupbox_ref, {
-                ["Text"] = picker["Title"] or "Color",
-                ["Flag"] = color_flag,
-                ["TransparencyFlag"] = transparency_flag,
-                ["Default"] = picker["Default"]
-            })
-
-            self["ColorPicker"] = cp
-            return cp
-        end
-
-        el["AddKeyPicker"] = function(self, picker)
-            picker = picker or {}
-            local key_flag = picker["Flag"] or (flag.."_key")
-
-            local kp = make_keypicker(groupbox_ref, {
-                ["Text"] = picker["Text"] or "Keybind",
-                ["Flag"] = key_flag,
-                ["Default"] = picker["Default"],
-                ["Mode"] = picker["Mode"],
-                ["NoUI"] = picker["NoUI"]
-            })
-
-            if picker["SyncToggleState"] then
-                kp:OnChanged(function(value)
-                    if value then
-                        self:set_toggle(not flags[flag])
-                    end
-                end)
-            end
-
-            self["KeyPicker"] = kp
-            return kp
-        end
-
-        el["AddDependencyBox"] = function(self)
-            local box = groupbox_ref:AddDependencyBox()
-            box:SetupDependencies({{self, true}})
-            return box
         end
 
         return el
@@ -8941,7 +9289,9 @@ end)
                 ["default_color"] = props["Default"],
                 ["default_transparency"] = props["Transparency"] or 0,
                 ["color_flag"] = color_flag,
-                ["transparency_flag"] = transparency_flag
+                ["transparency_flag"] = transparency_flag,
+                ["title"] = props["Title"],
+                ["resizable"] = props["Resizable"] == true
             }
         }, props["Fake"])
 
@@ -9088,39 +9438,39 @@ end)
         return el
     end
 
-    function groupbox:AddToggle(props)
-        return make_toggle(self, props)
+    function groupbox:AddToggle(first, second)
+        return make_toggle(self, normalize_props(first, second))
     end
 
-    function groupbox:AddSlider(props)
-        return make_slider(self, props)
+    function groupbox:AddSlider(first, second)
+        return make_slider(self, normalize_props(first, second))
     end
 
-    function groupbox:AddDropdown(props)
-        return make_dropdown(self, props)
+    function groupbox:AddDropdown(first, second)
+        return make_dropdown(self, normalize_props(first, second))
     end
 
-    function groupbox:AddColorPicker(props)
-        return make_colorpicker(self, props)
+    function groupbox:AddColorPicker(first, second)
+        return make_colorpicker(self, normalize_props(first, second))
     end
 
-    function groupbox:AddButton(props)
-        return make_button(self, props)
+    function groupbox:AddButton(first, second)
+        return make_button(self, normalize_props(first, second))
     end
 
-    function groupbox:AddInput(props)
-        return make_textbox(self, props)
+    function groupbox:AddInput(first, second)
+        return make_textbox(self, normalize_props(first, second))
     end
 
     groupbox["AddTextbox"] = groupbox["AddInput"]
 
 
-    function groupbox:AddCheckbox(props)
-        return make_toggle(self, props)
+    function groupbox:AddCheckbox(first, second)
+        return make_toggle(self, normalize_props(first, second))
     end
 
-    function groupbox:AddKeyPicker(props)
-        return make_keypicker(self, props)
+    function groupbox:AddKeyPicker(first, second)
+        return make_keypicker(self, normalize_props(first, second))
     end
 
     groupbox["AddKeybind"] = groupbox["AddKeyPicker"]
@@ -9290,7 +9640,21 @@ end)
                             compare = compare[1]
                         end
 
-                        if compare ~= expected then
+                        if type(expected) == "table" then
+                            local matched = false
+
+                            for _, candidate in expected do
+                                if compare == candidate then
+                                    matched = true
+                                    break
+                                end
+                            end
+
+                            if not matched then
+                                passed = false
+                                break
+                            end
+                        elseif compare ~= expected then
                             passed = false
                             break
                         end
@@ -9314,13 +9678,13 @@ end)
             return self
         end
 
-        box["AddToggle"] = function(self, props) return make_toggle(self, props) end
-        box["AddSlider"] = function(self, props) return make_slider(self, props) end
-        box["AddDropdown"] = function(self, props) return make_dropdown(self, props) end
-        box["AddButton"] = function(self, props) return make_button(self, props) end
-        box["AddInput"] = function(self, props) return make_textbox(self, props) end
-        box["AddColorPicker"] = function(self, props) return make_colorpicker(self, props) end
-        box["AddKeyPicker"] = function(self, props) return make_keypicker(self, props) end
+        box["AddToggle"] = function(self, first, second) return make_toggle(self, normalize_props(first, second)) end
+        box["AddSlider"] = function(self, first, second) return make_slider(self, normalize_props(first, second)) end
+        box["AddDropdown"] = function(self, first, second) return make_dropdown(self, normalize_props(first, second)) end
+        box["AddButton"] = function(self, first, second) return make_button(self, normalize_props(first, second)) end
+        box["AddInput"] = function(self, first, second) return make_textbox(self, normalize_props(first, second)) end
+        box["AddColorPicker"] = function(self, first, second) return make_colorpicker(self, normalize_props(first, second)) end
+        box["AddKeyPicker"] = function(self, first, second) return make_keypicker(self, normalize_props(first, second)) end
         box["AddLabel"] = function(self, text)
             local el = self:create_element({["name"] = text or ""}, {})
             el["parent"] = self["frame"]
@@ -10808,6 +11172,7 @@ end
 
 Library.Windows[#Library.Windows + 1] = window
 Library.CurrentWindow = window
+Window = window
 
 _G["_SLEEPLESS"] = function()
     if Library.CurrentWindow == window then
@@ -11568,6 +11933,7 @@ function Library:Unload()
     end
 
     self.CurrentWindow = nil
+    Window = nil
 
     if _G ~= nil and type(_G["_SLEEPLESS"]) ~= nil then
         pcall(function() _G["_SLEEPLESS"] = nil end)
