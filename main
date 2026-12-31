@@ -11,6 +11,8 @@ Library.CornerRadius = 4
 Library.ShowCustomCursor = true
 Library.NotifySide = "right"
 Library.KeybindFrame = nil
+Library.Logo = nil
+Library.Debug = false
 Library.ConfigsFolder = "sleepless/Configs"
 Library.AutoLoadFile = "sleepless/Configs/autoload.txt"
 Library.ThemesFolder = "sleepless/Theme"
@@ -708,7 +710,7 @@ createMobileButton()
     end
 
     menu["corner_radius"] = config["CornerRadius"] or Library.CornerRadius
-    menu["notify_side"] = config["NotifySide"] or Library.NotifySide
+    menu["notify_side"] = tostring(config["NotifySide"] or Library.NotifySide or "right"):lower()
     menu["show_cursor"] = config["ShowCustomCursor"] ~= false and Library.ShowCustomCursor ~= false
     menu["animations"] = config["Animations"] or {}
     menu["tab_transition"] = config["TabTransitionTime"] or 0.15
@@ -923,6 +925,12 @@ createMobileButton()
                 for _, part in object["parts"] do
                     part[1]["BackgroundTransparency"] = 1 - alpha*part[6]
                 end
+
+                local icon = rawget(object, "icon_label")
+
+                if icon then
+                    icon["ImageTransparency"] = 1 - alpha
+                end
             elseif object["stroke"] then
                 object["stroke"]["Transparency"] = 1 - alpha
             else
@@ -1044,6 +1052,12 @@ createMobileButton()
                     for _, part in object["parts"] do
                         part[1]["ZIndex"] = value
                     end
+                end
+
+                local icon = rawget(object, "icon_label")
+
+                if icon then
+                    icon["ZIndex"] = value + 1
                 end
             end,
             ["Rounding"] = function(object, value)
@@ -1294,6 +1308,7 @@ createMobileButton()
         ["colorpicker_value"] = 0
     }
 
+    local clip_headroom = 10
     local drawing_proxy = {}
     local drawn = {}
 
@@ -1369,14 +1384,14 @@ createMobileButton()
                 local clip_offset = rawget(proxy, "clip_offset_y") or 0
                 local scaled_position = real_position*ui_scale
 
-                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale - 8 + 0.5))
+                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale - clip_headroom*ui_scale + 0.5))
 
                 local real_size = rawget(proxy, "real_size")
 
                 if type(real_size) == "table" then
                     local scaled_size = real_size*ui_scale
 
-                    clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 8 + 0.5))
+                    clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + clip_headroom*ui_scale + 0.5))
                 end
             end
 
@@ -1412,7 +1427,7 @@ createMobileButton()
                 end
 
                 local origin = container_owner["real_position"]*ui_scale
-                local origin_offset = (rawget(container_owner, "clip_offset_y") or 0)*ui_scale
+                local origin_offset = (rawget(container_owner, "clip_offset_y") or 0)*ui_scale - clip_headroom*ui_scale
                 local scaled_position = real_position*ui_scale
 
                 object["Position"] = vector2_new(scaled_position["X"] - origin["X"], scaled_position["Y"] - origin["Y"] - origin_offset)
@@ -1482,8 +1497,8 @@ createMobileButton()
                 local scaled_size = real_size*ui_scale
                 local scaled_position = proxy["real_position"]*ui_scale
 
-                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset - 8 + 0.5))
-                clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset + 8 + 0.5))
+                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset - clip_headroom*ui_scale + 0.5))
+                clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset + clip_headroom*ui_scale + 0.5))
             end
 
             local children = proxy["children"]
@@ -1852,7 +1867,7 @@ createMobileButton()
 
     local keybind_data = {
         [1] = {
-            ["key"] = Enum["KeyCode"]["Delete"],
+            ["key"] = config["Keybind"] or Enum["KeyCode"]["Delete"],
             ["value"] = true,
             ["original_value"] = false,
             ["set_activated"] = LPH_NO_VIRTUALIZE(function()
@@ -4819,7 +4834,7 @@ createMobileButton()
     local last_wheel_input = nil
     local last_wheel_time = 0
 
-    local handle_scroll = LPH_JIT_MAX(function(_, state, input)
+    local handle_scroll = LPH_JIT_MAX(function(_, state, input, source)
         if state ~= Enum["UserInputState"]["Change"] or input["UserInputType"] ~= Enum["UserInputType"]["MouseWheel"] then
             return
         end
@@ -4836,6 +4851,12 @@ createMobileButton()
 
         last_wheel_input = input
         last_wheel_time = wheel_time
+
+        local debug = Library.Debug
+
+        if debug then
+            print("[sleepless] wheel tick via " .. tostring(source or _ or "unknown"))
+        end
 
         local mouse_position = get_mouse_position_cached()
         local mouse_position_x = mouse_position["X"]
@@ -4876,11 +4897,43 @@ createMobileButton()
                                 data[i](is_up)
                             end
 
+                            if debug then
+                                print("[sleepless] scrolled " .. (is_up and "up" or "down"))
+                            end
+
                             return
                         end
                     end
                 end
             end
+        end
+
+        -- the cursor may rest on the sidebar or the header. anywhere
+        -- inside the window scrolls the active tab when that tab can scroll
+        if (mouse_position_x > menu_position["X"]["Offset"] and mouse_position_x < menu_position["X"]["Offset"] + frame["Size"]["X"]) and (mouse_position_y > menu_position["Y"]["Offset"] and mouse_position_y < menu_position["Y"]["Offset"] + frame["Size"]["Y"]) then
+            local active_tab = actives["tab"]
+
+            if active_tab and (active_tab["scroll_max"] or 0) > 0 then
+                local tab_frame = active_tab["frame"]
+                local connections = scroll_connections[tab_frame]
+                local data = connections and connections[tab_frame]
+
+                if data then
+                    for i = 1, #data do
+                        data[i](is_up)
+                    end
+
+                    if debug then
+                        print("[sleepless] scrolled " .. (is_up and "up" or "down") .. " (active tab)")
+                    end
+
+                    return
+                end
+            end
+        end
+
+        if debug then
+            print("[sleepless] wheel tick had nothing to scroll, cursor at " .. floor(mouse_position_x) .. ", " .. floor(mouse_position_y))
         end
     end)
 
@@ -4904,7 +4957,10 @@ createMobileButton()
         local mouse_position_y = mouse_position["Y"]
 
         cursor["Position"] = udim2_new(0, mouse_position["X"], 0, mouse_position["Y"])
-        user_input_service["MouseIconEnabled"] = false
+
+        if menu["show_cursor"] then
+            user_input_service["MouseIconEnabled"] = false
+        end
 
         if tooltip_owner then
             local viewport = get_viewport_size_cached()
@@ -5281,7 +5337,7 @@ createMobileButton()
         create_connection(user_input_service["InputChanged"], LPH_NO_VIRTUALIZE(function(input)
             if input["UserInputType"] == Enum["UserInputType"]["MouseWheel"] then
                 if menu_open then
-                    handle_scroll(nil, Enum["UserInputState"]["Change"], input)
+                    handle_scroll(nil, Enum["UserInputState"]["Change"], input, "input changed")
                 end
                 return
             end
@@ -5301,18 +5357,19 @@ createMobileButton()
             if player and player.GetMouse then
                 local player_mouse = player:GetMouse()
 
-                local wheel_forward_input = {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, 1)}
-                local wheel_backward_input = {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, -1)}
+                local function wheel_input(direction)
+                    return {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, direction)}
+                end
 
                 create_connection(player_mouse.WheelForward, function()
                     if menu_open then
-                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_forward_input)
+                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_input(1), "mouse object")
                     end
                 end)
 
                 create_connection(player_mouse.WheelBackward, function()
                     if menu_open then
-                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_backward_input)
+                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_input(-1), "mouse object")
                     end
                 end)
             end
@@ -5342,7 +5399,7 @@ createMobileButton()
         if not gpe then
             if input["UserInputType"] == Enum["UserInputType"]["MouseWheel"] then
                 if menu_open then
-                    handle_scroll(nil, Enum["UserInputState"]["Change"], input)
+                    handle_scroll(nil, Enum["UserInputState"]["Change"], input, "input began")
                 end
 
                 return
@@ -5680,8 +5737,8 @@ createMobileButton()
             local scaled_position = frame_real_position*ui_scale
             local scaled_size = frame_real_size*ui_scale
 
-            tab_clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale - 8 + 0.5))
-            tab_clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 8 + 0.5))
+            tab_clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale - clip_headroom*ui_scale + 0.5))
+            tab_clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + clip_headroom*ui_scale + 0.5))
         end
 
         new_tab["destroy"] = function(self)
@@ -6990,6 +7047,11 @@ createMobileButton()
                     end)
 
                     on_keybind_created:Fire(keybind_data[data], new_element)
+
+                    if properties["default"] ~= nil then
+                        flags[properties["flag"]] = properties["default"]
+                        pcall(new_element["set_key"], new_element, properties["default"])
+                    end
                 end
             elseif element == "colorpicker" then
                 local transparency = properties["default_transparency"] or 0
@@ -7943,8 +8005,14 @@ createMobileButton()
         end
     end
 
+    menu["set_show_cursor"] = function(enabled)
+        menu["show_cursor"] = enabled ~= false
+        cursor["Visible"] = menu_open and menu["show_cursor"] and not menu["touch_only"]
+        user_input_service["MouseIconEnabled"] = not (menu_open and menu["show_cursor"])
+    end
+
     menu["set_notify_side"] = function(side)
-        menu["notify_side"] = side
+        menu["notify_side"] = tostring(side or "right"):lower()
         local notifications = menu["notifications"]
         for i = 1, #notifications do
             local inside = notifications[i]["inside"]
@@ -8339,7 +8407,9 @@ do
                 ["keybind"] = {["flag"] = "menu_key"}
             })
 
-            menu_keybind:set_key(Enum["KeyCode"]["Delete"])
+            menu_keybind:set_key(keybind_data[1]["key"])
+            menu["menu_keybind_element"] = menu_keybind
+
             create_connection(menu_keybind["on_key_change"], function(key)
                 keybind_data[1]["key"] = key
             end)
@@ -9248,6 +9318,11 @@ end)
     end
 
     function obsidian_tab:AddGroupbox(name, side)
+        if type(name) == "table" then
+            side = name["Side"] or name["side"] or side
+            name = name["Name"] or name["name"] or "Groupbox"
+        end
+
         local target = self
         local parent_frame = target["frame"]
         side = normalize_box_side(side)
@@ -10277,8 +10352,10 @@ end)
             return self
         end
 
-        if props["Callback"] then
-            el:OnChanged(props["Callback"])
+        local callback = props["Callback"] or props["Func"]
+
+        if callback then
+            el:OnChanged(callback)
         end
 
         return el
@@ -10463,14 +10540,14 @@ end)
             return self
         end
 
-        el["AddKeyPicker"] = function(self, picker)
-            local kp = make_keypicker(self["section"], picker)
+        el["AddKeyPicker"] = function(self, first, second)
+            local kp = make_keypicker(self["section"], normalize_props(first, second))
             self["KeyPicker"] = kp
             return kp
         end
 
-        el["AddColorPicker"] = function(self, picker)
-            local cp = make_colorpicker(self["section"], picker)
+        el["AddColorPicker"] = function(self, first, second)
+            local cp = make_colorpicker(self["section"], normalize_props(first, second))
             self["ColorPicker"] = cp
             return cp
         end
@@ -12063,6 +12140,110 @@ function window:SetFooter(footer)
     return self
 end
 
+local function icon_source(icon)
+    if type(icon) == "number" then
+        return "rbxassetid://" .. ("%d"):format(icon)
+    elseif type(icon) == "string" and icon ~= "" then
+        if icon:match("^%d+$") then
+            return "rbxassetid://" .. icon
+        end
+
+        return icon
+    end
+
+    return nil
+end
+
+local function apply_logo(target, image, hide)
+    local object = target["object"]
+    local instance = object["instance"]
+    local label = rawget(object, "icon_label")
+
+    if image then
+        for _, part in object["parts"] or {} do
+            part[1]["Visible"] = false
+        end
+
+        if not label and instance then
+            label = create_instance("ImageLabel", {
+                ["Name"] = "Logo",
+                ["BackgroundTransparency"] = 1,
+                ["BorderSizePixel"] = 0,
+                ["ScaleType"] = Enum["ScaleType"]["Fit"],
+                ["Position"] = udim2_new(0, 3, 0, 3),
+                ["Size"] = udim2_new(1, -6, 1, -6),
+                ["ZIndex"] = (instance["ZIndex"] or 20) + 1,
+                ["Parent"] = instance
+            })
+            rawset(object, "icon_label", label)
+        end
+
+        if label then
+            label["Image"] = image
+            label["Visible"] = true
+        end
+    else
+        for _, part in object["parts"] or {} do
+            part[1]["Visible"] = not hide
+        end
+
+        if label then
+            label["Visible"] = false
+        end
+    end
+end
+
+function window:SetIcon(icon)
+    local image = icon_source(icon)
+    self.Icon = image
+
+    apply_logo(ui.logo, image, icon == false)
+    apply_logo(ui.drag_logo, image, icon == false)
+
+    return self
+end
+
+function window:GetIcon()
+    return self.Icon
+end
+
+function window:SetKeybind(key)
+    if key == nil then
+        return self
+    end
+
+    keybind_data[1]["key"] = key
+    self.Keybind = key
+
+    local element = menu["menu_keybind_element"]
+
+    if element and type(element["set_key"]) == "function" then
+        pcall(element["set_key"], element, key)
+    end
+
+    return self
+end
+
+function window:GetKeybind()
+    return keybind_data[1]["key"]
+end
+
+window.Keybind = keybind_data[1]["key"]
+
+local initial_icon = config["Icon"]
+
+if initial_icon == nil then
+    initial_icon = config["Logo"]
+end
+
+if initial_icon == nil then
+    initial_icon = Library.Logo
+end
+
+if initial_icon ~= nil then
+    window:SetIcon(initial_icon)
+end
+
 function window:SetAccent(color)
     menu.set_accent_color(color)
     return self
@@ -12453,7 +12634,12 @@ function Library:GetFlag(flag)
     if values == nil and type(flags) == "table" then
         values = flags
     end
-    return values and values[flag] or nil
+
+    if values ~= nil then
+        return values[flag]
+    end
+
+    return nil
 end
 
 function Library:SetFlag(flag, value)
@@ -12536,6 +12722,18 @@ function Library:Toggle()
     if self.CurrentWindow then
         self.CurrentWindow:Toggle()
     end
+end
+
+function Library:SetShowCustomCursor(enabled)
+    self.ShowCustomCursor = enabled ~= false
+
+    for _, win in pairs(self.Windows or {}) do
+        if win.Menu and type(win.Menu["set_show_cursor"]) == "function" then
+            pcall(win.Menu["set_show_cursor"], enabled)
+        end
+    end
+
+    return self.ShowCustomCursor
 end
 
 function Library:SetNotifySide(side)
@@ -12774,7 +12972,13 @@ end
 
 function Library:SetAutoLoad(name)
     local clean = safe_clean_name(name)
-    if clean == "" or type(writefile) ~= "function" then
+
+    if clean == "" then
+        self:ClearAutoLoad()
+        return false
+    end
+
+    if type(writefile) ~= "function" then
         return false
     end
 
@@ -12900,7 +13104,13 @@ end
 
 function Library:SetAutoLoadTheme(name)
     local clean = safe_clean_name(name)
-    if clean == "" or type(self.AutoLoadThemeFile) ~= "string" or type(writefile) ~= "function" then
+
+    if clean == "" then
+        self:ClearAutoLoadTheme()
+        return false
+    end
+
+    if type(self.AutoLoadThemeFile) ~= "string" or type(writefile) ~= "function" then
         return false
     end
 
@@ -12947,9 +13157,22 @@ function Library:RefreshThemes()
     end
 end
 
+function Library:OnUnload(callback)
+    if type(callback) == "function" then
+        self._UnloadCallbacks = self._UnloadCallbacks or {}
+        self._UnloadCallbacks[#self._UnloadCallbacks + 1] = callback
+    end
+
+    return self
+end
+
 function Library:Unload()
     if self._Unloaded then
         return
+    end
+
+    for _, callback in ipairs(self._UnloadCallbacks or {}) do
+        pcall(callback)
     end
 
     local save_win = self.CurrentWindow or (self.Windows or {})[1]
