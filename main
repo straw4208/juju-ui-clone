@@ -4640,7 +4640,25 @@ createMobileButton()
 
         local connections = searching and click_connections[search_out] or actives["colorpicker"] and click_connections[colorpicker_border] or actives["dropdown"] and click_connections[dropdown_border] or actives["keybind"] and click_connections[keybind_inside] or actives["context"] and click_connections[context_border] or actives["settings"] and click_connections[actives["settings"]["inside"]] or nil
 
-        if connections or (mouse_position_x > menu_position["X"]["Offset"] and mouse_position_x < menu_position["X"]["Offset"] + frame["Size"]["X"]) and (mouse_position_y > menu_position["Y"]["Offset"] and mouse_position_y < menu_position["Y"]["Offset"] + frame["Size"]["Y"]) then
+        local over_watermark = false
+
+        if menu["watermarks"] then
+            for _, watermark in menu["watermarks"] do
+                local wm_border = watermark["border"]
+
+                if wm_border and wm_border["is_rendering"] then
+                    local wm_position = wm_border["real_position"]
+                    local wm_size = wm_border["real_size"]
+
+                    if (mouse_position_x > wm_position["X"] and mouse_position_x < wm_position["X"] + wm_size["X"]) and (mouse_position_y > wm_position["Y"] and mouse_position_y < wm_position["Y"] + wm_size["Y"]) then
+                        over_watermark = true
+                        break
+                    end
+                end
+            end
+        end
+
+        if connections or over_watermark or (mouse_position_x > menu_position["X"]["Offset"] and mouse_position_x < menu_position["X"]["Offset"] + frame["Size"]["X"]) and (mouse_position_y > menu_position["Y"]["Offset"] and mouse_position_y < menu_position["Y"]["Offset"] + frame["Size"]["Y"]) then
             if not connections then
                 for object, connections in click_connections do
                     if not object["is_rendering"] then
@@ -5178,7 +5196,6 @@ createMobileButton()
         end
 
         context_action_service:BindAction(context_action_click, handle_click, false, Enum["UserInputType"]["MouseButton1"])
-        context_action_service:BindAction(context_action_scroll, handle_scroll, false, Enum["UserInputType"]["MouseWheel"])
 
         if menu["reflow_active_tab"] then
             menu["reflow_active_tab"]()
@@ -5189,7 +5206,6 @@ createMobileButton()
 
         if not menu_open then
             context_action_service:UnbindAction(context_action_click)
-            context_action_service:UnbindAction(context_action_scroll)
 
             delay(0.17, function()
                 if old_tick == menu_tick then
@@ -5242,6 +5258,13 @@ createMobileButton()
         end)
 
         create_connection(user_input_service["InputChanged"], LPH_NO_VIRTUALIZE(function(input)
+            if input["UserInputType"] == Enum["UserInputType"]["MouseWheel"] then
+                if menu_open then
+                    handle_scroll(nil, Enum["UserInputState"]["Change"], input)
+                end
+                return
+            end
+
             if input == active_touch then
                 update_touch(input)
                 menu["pointer_moved"]:Fire()
@@ -5284,6 +5307,34 @@ createMobileButton()
 
                 if actives["colorpicker"] then
                     close_colorpicker()
+                end
+            elseif menu_open then
+                local keycode = input["KeyCode"]
+
+                if keycode == Enum.KeyCode.Home or keycode == Enum.KeyCode.End or keycode == Enum.KeyCode.PageUp or keycode == Enum.KeyCode.PageDown then
+                    local active_tab = actives["tab"]
+
+                    if active_tab and (active_tab["scroll_max"] or 0) > 0 then
+                        local max_scroll = active_tab["scroll_max"]
+                        local new_offset = active_tab["scroll_offset"] or 0
+
+                        if keycode == Enum.KeyCode.Home then
+                            new_offset = 0
+                        elseif keycode == Enum.KeyCode.End then
+                            new_offset = max_scroll
+                        elseif keycode == Enum.KeyCode.PageUp then
+                            new_offset = new_offset - 180
+                        else
+                            new_offset = new_offset + 180
+                        end
+
+                        new_offset = clamp(new_offset, 0, max_scroll)
+
+                        if new_offset ~= (active_tab["scroll_offset"] or 0) then
+                            active_tab["scroll_offset"] = new_offset
+                            reflow_tab_boxes(active_tab)
+                        end
+                    end
                 end
             end
 
@@ -7771,6 +7822,21 @@ createMobileButton()
                     end
                 end)
 
+                local notify_instance = inside["object"] and inside["object"]["instance"]
+
+                if notify_instance ~= nil then
+                    pcall(function()
+                        notify_instance["Active"] = true
+                    end)
+                    pcall(function()
+                        create_connection(notify_instance["InputBegan"], function(input)
+                            if input["UserInputType"] == Enum["UserInputType"]["MouseButton1"] and new_notification["active"] then
+                                new_notification:dismiss()
+                            end
+                        end)
+                    end)
+                end
+
                 local notifications = menu["notifications"]
                 local x, y = notification_offset(#notifications + 1, x_size)
 
@@ -8812,6 +8878,11 @@ end)
         return window:AddSubTab(self, name, icon)
     end
 
+    function obsidian_tab:Select()
+        window:SelectTab(self["name"] or self)
+        return self
+    end
+
     function obsidian_tab:EnableSubTabs()
         return window:EnableSubTabs(self)
     end
@@ -8899,8 +8970,8 @@ end)
             if scroll_thumb == nil then
                 scroll_thumb = drawing_proxy["new"]("Square", {
                     ["Parent"] = target["frame"],
-                    ["Position"] = udim2_new(1, -4, 0, base_offset),
-                    ["Size"] = udim2_new(0, 2, 0, thumb_height),
+                    ["Position"] = udim2_new(1, -6, 0, base_offset),
+                    ["Size"] = udim2_new(0, 4, 0, thumb_height),
                     ["Color"] = menu["colors"]["accent"],
                     ["Transparency"] = 0.4,
                     ["Filled"] = true,
@@ -8908,12 +8979,38 @@ end)
                     ["Visible"] = true
                 })
                 target["scroll_thumb"] = scroll_thumb
+
+                create_click_connection(target["frame"], scroll_thumb, function()
+                    local max_scroll = target["scroll_max"] or 0
+
+                    if max_scroll <= 0 then return end
+
+                    local frame_size = target["frame"]["real_size"]
+                    local track = frame_size["Y"] - base_offset - 6
+                    local thumb_h = scroll_thumb["real_size"]["Y"]
+
+                    if track - thumb_h <= 4 then return end
+
+                    local start_mouse_y = get_mouse_position_cached()["Y"]
+                    local start_offset = target["scroll_offset"] or 0
+
+                    moving = create_connection(menu["pointer_moved"], function()
+                        local mouse_y = get_mouse_position_cached()["Y"]
+                        local ratio = clamp((mouse_y - start_mouse_y)/(track - thumb_h), -1, 1)
+                        local new_offset = clamp(start_offset + ratio*max_scroll, 0, max_scroll)
+
+                        if new_offset ~= (target["scroll_offset"] or 0) then
+                            target["scroll_offset"] = new_offset
+                            reflow_tab_boxes(target)
+                        end
+                    end)
+                end)
             end
 
             local ratio = target["scroll_max"] > 0 and (scroll_offset/target["scroll_max"]) or 0
 
-            scroll_thumb["Size"] = udim2_new(0, 2, 0, thumb_height)
-            scroll_thumb["Position"] = udim2_new(1, -4, 0, base_offset + floor((track - thumb_height) * ratio + 0.5))
+            scroll_thumb["Size"] = udim2_new(0, 4, 0, thumb_height)
+            scroll_thumb["Position"] = udim2_new(1, -6, 0, base_offset + floor((track - thumb_height) * ratio + 0.5))
             scroll_thumb["Visible"] = true
         elseif scroll_thumb then
             scroll_thumb["Visible"] = false
@@ -10564,7 +10661,7 @@ function groupbox:AddImage(props)
         ["ImageColor3"] = color,
         ["ImageTransparency"] = transparency,
         ["ScaleType"] = props["ScaleType"] or Enum["ScaleType"]["Fit"],
-        ["ZIndex"] = 6
+        ["ZIndex"] = 60
     })
 
     if image_radius > 0 then
@@ -10669,7 +10766,7 @@ function groupbox:AddVideo(props)
         ["Video"] = video_url,
         ["Looped"] = looped,
         ["Volume"] = volume,
-        ["ZIndex"] = 6
+        ["ZIndex"] = 60
     })
 
     pcall(function() video_frame["Playing"] = playing end)
@@ -10784,10 +10881,14 @@ function groupbox:AddUIPassthrough(props)
     pcall(function()
         instance["Position"] = udim2_new(0, 0, 0, 0)
         instance["Size"] = udim2_new(1, 0, 1, 0)
-        instance["ZIndex"] = 6
+        instance["ZIndex"] = 60
     end)
 
     local function is_over(pos)
+        if not holder["is_rendering"] then
+            return false
+        end
+
         local p, s = holder["real_position"], holder["real_size"]
         if p and s then
             return pos["X"] >= p["X"] and pos["X"] <= p["X"] + s["X"] and pos["Y"] >= p["Y"] and pos["Y"] <= p["Y"] + s["Y"]
@@ -10833,7 +10934,7 @@ function groupbox:AddUIPassthrough(props)
             pcall(function()
                 instance["Position"] = udim2_new(0, 0, 0, 0)
                 instance["Size"] = udim2_new(1, 0, 1, 0)
-                instance["ZIndex"] = 6
+                instance["ZIndex"] = 60
             end)
         end
         return self
@@ -10943,7 +11044,7 @@ local function vp_attach_viewport(target_table)
             ["BackgroundTransparency"] = 0,
             ["BorderSizePixel"] = 0,
             ["ClipsDescendants"] = true,
-            ["ZIndex"] = 6,
+            ["ZIndex"] = 60,
             ["Ambient"] = Color3.fromRGB(160, 160, 160),
             ["LightColor"] = Color3.fromRGB(255, 255, 255),
         })
@@ -11669,6 +11770,107 @@ end
         return menu.create_group(name)
     end
 
+    function window:CreateWatermark(text)
+        local wm_border = drawing_proxy["new"]("Image", {
+            ["Color"] = menu["colors"]["border"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 1090,
+            ["Visible"] = true
+        })
+        local wm_inside = drawing_proxy["new"]("Image", {
+            ["Parent"] = wm_border,
+            ["Position"] = udim2_new(0, 1, 0, 1),
+            ["Size"] = udim2_new(1, -2, 1, -2),
+            ["Color"] = menu["colors"]["background"],
+            ["Transparency"] = 1,
+            ["Rounding"] = radius,
+            ["Data"] = pixel_image_data,
+            ["ZIndex"] = 1091,
+            ["Visible"] = true
+        })
+        local wm_text = drawing_proxy["new"]("Text", {
+            ["Parent"] = wm_inside,
+            ["Position"] = udim2_new(0, 7, 0, 3),
+            ["Color"] = menu["colors"]["active_text"],
+            ["Text"] = tostring(text or "sleepless"),
+            ["Size"] = 12,
+            ["Font"] = 1,
+            ["Transparency"] = 1,
+            ["Visible"] = true,
+            ["ZIndex"] = 1092
+        })
+
+        local wm_api = {
+            ["border"] = wm_border,
+            ["inside"] = wm_inside,
+            ["text"] = wm_text
+        }
+
+        local function wm_resize()
+            local width = wm_text["TextBounds"]["X"] + 14
+            wm_border["Size"] = udim2_new(0, width, 0, 20)
+            wm_inside["Size"] = udim2_new(1, -2, 1, -2)
+            return width
+        end
+
+        local width = wm_resize()
+        local viewport_size = get_viewport_size_cached()
+        wm_border["Position"] = udim2_new(0, floor(viewport_size["X"]/2 - width/2 + 0.5), 0, 10)
+
+        function wm_api:SetText(new_text)
+            wm_text["Text"] = tostring(new_text or "")
+            wm_resize()
+            return self
+        end
+
+        function wm_api:SetVisible(visible)
+            wm_border["Visible"] = visible == true
+            return self
+        end
+
+        function wm_api:Destroy()
+            local list = menu["watermarks"]
+
+            if list then
+                for i = #list, 1, -1 do
+                    if list[i] == wm_api then
+                        remove(list, i)
+                        break
+                    end
+                end
+            end
+
+            wm_text:Destroy()
+            wm_inside:Destroy()
+            wm_border:Destroy()
+
+            wm_api["border"] = nil
+        end
+
+        create_click_connection(wm_border, wm_border, function()
+            local start_mouse = get_mouse_position_cached()
+            local start_position = wm_border["real_position"]
+
+            moving = create_connection(menu["pointer_moved"], function()
+                local mouse = get_mouse_position_cached()
+                local viewport = get_viewport_size_cached()
+                local wm_width = wm_border["real_size"]["X"]
+
+                local x = clamp(start_position["X"] + (mouse["X"] - start_mouse["X"]), 0, math_max(0, viewport["X"] - wm_width))
+                local y = clamp(start_position["Y"] + (mouse["Y"] - start_mouse["Y"]), 0, math_max(0, viewport["Y"] - 20))
+
+                wm_border["Position"] = udim2_new(0, floor(x + 0.5), 0, floor(y + 0.5))
+            end)
+        end)
+
+        menu["watermarks"] = menu["watermarks"] or {}
+        menu["watermarks"][#menu["watermarks"] + 1] = wm_api
+
+        return wm_api
+    end
+
     function window:CreateSection(tab, name, side, size, y_position)
         return tab:create_section(name, side, size, y_position)
     end
@@ -11712,6 +11914,15 @@ end
 
     function window:GetSaveOnUnload()
         return self.SaveConfigOnUnload
+    end
+
+    function window:Center()
+        local viewport_size = get_viewport_size_cached()
+        local window_width = frame["Size"]["X"]
+        menu_position = udim2_new(0, floor(viewport_size["X"]/2 - window_width/2 + 0.5), 0, floor(viewport_size["Y"]/2 - 450*0.5 + 0.5))
+        frame["Position"] = menu_position
+        pcall(menu["save_window_position"])
+        return self
     end
 
     function window:Toggle()
