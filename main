@@ -1369,14 +1369,14 @@ createMobileButton()
                 local clip_offset = rawget(proxy, "clip_offset_y") or 0
                 local scaled_position = real_position*ui_scale
 
-                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale + 0.5))
+                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale - 8 + 0.5))
 
                 local real_size = rawget(proxy, "real_size")
 
                 if type(real_size) == "table" then
                     local scaled_size = real_size*ui_scale
 
-                    clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 0.5))
+                    clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 8 + 0.5))
                 end
             end
 
@@ -1482,8 +1482,8 @@ createMobileButton()
                 local scaled_size = real_size*ui_scale
                 local scaled_position = proxy["real_position"]*ui_scale
 
-                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset + 0.5))
-                clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset + 0.5))
+                clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset - 8 + 0.5))
+                clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset + 8 + 0.5))
             end
 
             local children = proxy["children"]
@@ -4813,10 +4813,18 @@ createMobileButton()
         end
     end)
 
+    local last_wheel_input = nil
+
     local handle_scroll = LPH_JIT_MAX(function(_, state, input)
         if state ~= Enum["UserInputState"]["Change"] or input["UserInputType"] ~= Enum["UserInputType"]["MouseWheel"] then
             return
         end
+
+        if input == last_wheel_input then
+            return
+        end
+
+        last_wheel_input = input
 
         local mouse_position = get_mouse_position_cached()
         local mouse_position_x = mouse_position["X"]
@@ -5196,6 +5204,7 @@ createMobileButton()
         end
 
         context_action_service:BindAction(context_action_click, handle_click, false, Enum["UserInputType"]["MouseButton1"])
+        context_action_service:BindAction(context_action_scroll, handle_scroll, false, Enum["UserInputType"]["MouseWheel"])
 
         if menu["reflow_active_tab"] then
             menu["reflow_active_tab"]()
@@ -5206,6 +5215,7 @@ createMobileButton()
 
         if not menu_open then
             context_action_service:UnbindAction(context_action_click)
+            context_action_service:UnbindAction(context_action_scroll)
 
             delay(0.17, function()
                 if old_tick == menu_tick then
@@ -5628,8 +5638,8 @@ createMobileButton()
             local scaled_position = frame_real_position*ui_scale
             local scaled_size = frame_real_size*ui_scale
 
-            tab_clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale + 0.5))
-            tab_clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 0.5))
+            tab_clip["Position"] = UDim2["fromOffset"](floor(scaled_position["X"] + 0.5), floor(scaled_position["Y"] + clip_offset*ui_scale - 8 + 0.5))
+            tab_clip["Size"] = UDim2["fromOffset"](floor(scaled_size["X"] + 0.5), floor(scaled_size["Y"] - clip_offset*ui_scale + 8 + 0.5))
         end
 
         new_tab["destroy"] = function(self)
