@@ -13,6 +13,7 @@ Library.NotifySide = "right"
 Library.KeybindFrame = nil
 Library.Logo = nil
 Library.Debug = false
+Library.WheelFallback = true
 Library.ConfigsFolder = "sleepless/Configs"
 Library.AutoLoadFile = "sleepless/Configs/autoload.txt"
 Library.ThemesFolder = "sleepless/Theme"
@@ -1646,6 +1647,9 @@ createMobileButton()
         ["Filled"] = true,
         ["Transparency"] = 1
     })
+    local search_enabled = config["EnableSearch"] == true and config["DisableSearch"] ~= true
+    local footer_icon_x = search_enabled and 44 or 27
+
     ui.search_image = drawing_proxy["new"]("Image", {
         ["Color"] = menu["colors"]["image"],
         ["Data"] = "search",
@@ -1654,12 +1658,12 @@ createMobileButton()
         ["Size"] = udim2_new(0, 12, 0, 12),
         ["Transparency"] = 1,
         ["ZIndex"] = 999,
-        ["Visible"] = config["DisableSearch"] ~= true
+        ["Visible"] = search_enabled
     })
     ui.themes_image = drawing_proxy["new"]("Image", {
         ["Color"] = menu["colors"]["image"],
         ["Data"] = "palette",
-        ["Position"] = udim2_new(0, 44, 1, -27),
+        ["Position"] = udim2_new(0, footer_icon_x, 1, -27),
         ["Parent"] = ui.inside,
         ["Size"] = udim2_new(0, 12, 0, 12),
         ["Transparency"] = 1,
@@ -1668,7 +1672,7 @@ createMobileButton()
     ui.settings_image = drawing_proxy["new"]("Image", {
         ["Color"] = menu["colors"]["image"],
         ["Data"] = "settings",
-        ["Position"] = udim2_new(0, 61, 1, -27),
+        ["Position"] = udim2_new(0, footer_icon_x + 17, 1, -27),
         ["Parent"] = ui.inside,
         ["Size"] = udim2_new(0, 12, 0, 12),
         ["Transparency"] = 1,
@@ -5351,15 +5355,15 @@ createMobileButton()
             end
         end))
 
+        local function wheel_input(direction)
+            return {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, direction)}
+        end
+
         pcall(function()
             local player = game:GetService("Players").LocalPlayer
 
             if player and player.GetMouse then
                 local player_mouse = player:GetMouse()
-
-                local function wheel_input(direction)
-                    return {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, direction)}
-                end
 
                 create_connection(player_mouse.WheelForward, function()
                     if menu_open then
@@ -5374,6 +5378,55 @@ createMobileButton()
                 end)
             end
         end)
+
+        if not menu["touch_only"] and Library.WheelFallback ~= false then
+            pcall(function()
+                local wheel_gear = create_instance("ScrollingFrame", {
+                    ["Name"] = "WheelGear",
+                    ["BackgroundTransparency"] = 1,
+                    ["BorderSizePixel"] = 0,
+                    ["ScrollBarThickness"] = 0,
+                    ["ScrollBarImageTransparency"] = 1,
+                    ["ScrollingEnabled"] = true,
+                    ["ElasticBehavior"] = Enum["ElasticBehavior"]["Never"],
+                    ["CanvasSize"] = udim2_new(0, 0, 0, 2000),
+                    ["Position"] = udim2_new(0, 0, 0, 0),
+                    ["Size"] = udim2_new(1, 0, 1, 0),
+                    ["Active"] = false,
+                    ["ZIndex"] = 99,
+                    ["Visible"] = true,
+                    ["Parent"] = ui.frame["object"]["instance"]
+                })
+
+                local rest = 1000
+                local resetting = false
+
+                menu["wheel_gear"] = wheel_gear
+                wheel_gear["CanvasPosition"] = udim2_new(0, 0, 0, rest)
+
+                create_connection(wheel_gear:GetPropertyChangedSignal("CanvasPosition"), function()
+                    if resetting then
+                        return
+                    end
+
+                    local delta = wheel_gear["CanvasPosition"]["Y"]["Offset"] - rest
+
+                    if delta == 0 then
+                        return
+                    end
+
+                    resetting = true
+                    wheel_gear["CanvasPosition"] = udim2_new(0, 0, 0, rest)
+                    resetting = false
+
+                    -- the canvas moves down when the wheel rolls down, which
+                    -- scrolls the tab down
+                    if menu_open and active_touch == nil then
+                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_input(delta > 0 and -1 or 1), "scrolling frame")
+                    end
+                end)
+            end)
+        end
 
         create_connection(user_input_service["InputEnded"], function(input)
             if input ~= active_touch then
@@ -8948,7 +9001,7 @@ end)
             tween(settings_image, {Color = menu["colors"]["image"]}, circular, out, 0.15)
         end)
 
-        if config["DisableSearch"] ~= true then
+        if search_enabled then
             create_hover_connection(frame, search_image, function()
                 if not searching then
                     tween(search_image, {Color = menu["colors"]["highlighted"]}, circular, out, 0.15)
@@ -9102,7 +9155,19 @@ end)
                 })
                 target["scroll_thumb"] = scroll_thumb
 
-                create_click_connection(target["frame"], scroll_thumb, function()
+                local scroll_track = drawing_proxy["new"]("Square", {
+                    ["Parent"] = target["frame"],
+                    ["Position"] = udim2_new(1, -10, 0, base_offset),
+                    ["Size"] = udim2_new(0, 10, 0, thumb_height),
+                    ["Color"] = menu["colors"]["accent"],
+                    ["Transparency"] = 0,
+                    ["Filled"] = true,
+                    ["ZIndex"] = 7,
+                    ["Visible"] = true
+                })
+                target["scroll_track"] = scroll_track
+
+                create_click_connection(target["frame"], scroll_track, function()
                     local max_scroll = target["scroll_max"] or 0
 
                     if max_scroll <= 0 then return end
@@ -9114,6 +9179,23 @@ end)
                     if track - thumb_h <= 4 then return end
 
                     local start_mouse_y = get_mouse_position_cached()["Y"]
+                    local thumb_top = scroll_thumb["real_position"]["Y"]
+
+                    -- a click on the thumb drags it, a click elsewhere on the
+                    -- track turns one page towards that end
+                    if start_mouse_y < thumb_top or start_mouse_y > thumb_top + thumb_h then
+                        local old_offset = target["scroll_offset"] or 0
+                        local page = math_max(120, frame_size["Y"] - base_offset - 60)
+                        local new_offset = clamp(old_offset + (start_mouse_y < thumb_top and -page or page), 0, max_scroll)
+
+                        if new_offset ~= old_offset then
+                            target["scroll_offset"] = new_offset
+                            reflow_tab_boxes(target)
+                        end
+
+                        return
+                    end
+
                     local start_offset = target["scroll_offset"] or 0
 
                     moving = create_connection(menu["pointer_moved"], function()
@@ -9134,8 +9216,22 @@ end)
             scroll_thumb["Size"] = udim2_new(0, 4, 0, thumb_height)
             scroll_thumb["Position"] = udim2_new(1, -6, 0, base_offset + floor((track - thumb_height) * ratio + 0.5))
             scroll_thumb["Visible"] = true
+
+            local scroll_track = target["scroll_track"]
+
+            if scroll_track then
+                scroll_track["Position"] = udim2_new(1, -10, 0, base_offset)
+                scroll_track["Size"] = udim2_new(0, 10, 0, track)
+                scroll_track["Visible"] = true
+            end
         elseif scroll_thumb then
             scroll_thumb["Visible"] = false
+
+            local scroll_track = target["scroll_track"]
+
+            if scroll_track then
+                scroll_track["Visible"] = false
+            end
         end
 
         if content_top and content_bottom then
