@@ -2729,6 +2729,9 @@ createMobileButton()
             ["Visible"] = false
         })
 
+        rawset(border, "clip_exempt", true)
+        border["Position"] = udim2_new(1, 5, 0, -5)
+
         local panel_inside = drawing_proxy["new"]("Image", {
             ["Parent"] = border,
             ["Position"] = udim2_new(0, 1, 0, 1),
@@ -4814,6 +4817,7 @@ createMobileButton()
     end)
 
     local last_wheel_input = nil
+    local last_wheel_time = 0
 
     local handle_scroll = LPH_JIT_MAX(function(_, state, input)
         if state ~= Enum["UserInputState"]["Change"] or input["UserInputType"] ~= Enum["UserInputType"]["MouseWheel"] then
@@ -4824,7 +4828,14 @@ createMobileButton()
             return
         end
 
+        local wheel_time = os["clock"]()
+
+        if wheel_time - last_wheel_time < 0.015 then
+            return
+        end
+
         last_wheel_input = input
+        last_wheel_time = wheel_time
 
         local mouse_position = get_mouse_position_cached()
         local mouse_position_x = mouse_position["X"]
@@ -5284,6 +5295,29 @@ createMobileButton()
             end
         end))
 
+        pcall(function()
+            local player = game:GetService("Players").LocalPlayer
+
+            if player and player.GetMouse then
+                local player_mouse = player:GetMouse()
+
+                local wheel_forward_input = {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, 1)}
+                local wheel_backward_input = {["UserInputType"] = Enum["UserInputType"]["MouseWheel"], ["Position"] = Vector3.new(0, 0, -1)}
+
+                create_connection(player_mouse.WheelForward, function()
+                    if menu_open then
+                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_forward_input)
+                    end
+                end)
+
+                create_connection(player_mouse.WheelBackward, function()
+                    if menu_open then
+                        handle_scroll(nil, Enum["UserInputState"]["Change"], wheel_backward_input)
+                    end
+                end)
+            end
+        end)
+
         create_connection(user_input_service["InputEnded"], function(input)
             if input ~= active_touch then
                 return
@@ -5306,6 +5340,14 @@ createMobileButton()
         local user_input_type = input["UserInputType"]
 
         if not gpe then
+            if input["UserInputType"] == Enum["UserInputType"]["MouseWheel"] then
+                if menu_open then
+                    handle_scroll(nil, Enum["UserInputState"]["Change"], input)
+                end
+
+                return
+            end
+
             if input["KeyCode"] == Enum.KeyCode.Escape and actives["binding"] == nil then
                 if actives["dropdown"] then
                     close_dropdown(actives["dropdown"])
@@ -5623,7 +5665,7 @@ createMobileButton()
             ["BorderSizePixel"] = 0,
             ["ClipsDescendants"] = true,
             ["Visible"] = true,
-            ["ZIndex"] = 21,
+            ["ZIndex"] = 100,
             ["Parent"] = menu["gui"]
         })
 
