@@ -14,6 +14,7 @@ Library.KeybindFrame = nil
 Library.Logo = nil
 Library.Debug = false
 Library.WheelFallback = true
+Library.TogglePill = true
 Library.ConfigsFolder = "sleepless/Configs"
 Library.AutoLoadFile = "sleepless/Configs/autoload.txt"
 Library.ThemesFolder = "sleepless/Theme"
@@ -590,8 +591,9 @@ local function setMenuOpen(open)
     end
 end
 
-local function createMobileButton()
-    if not isMobileDevice() then return nil end
+local function createMobileButton(force)
+    local mobile = isMobileDevice()
+    if not mobile and not force then return nil end
 
     local btnGui = menu["mobile_gui"]
     if not btnGui or not btnGui.Parent then
@@ -675,7 +677,12 @@ local function createMobileButton()
             and Color3.fromRGB(154, 213, 222)
             or Color3.fromRGB(120, 120, 135)
         mobile_btn.BackgroundTransparency = open and 0.05 or 0.18
+
+        -- on desktop the pill only shows while the menu is hidden
+        mobile_btn.Visible = mobile or not open
     end
+
+    menu["refresh_toggle_pill"] = refresh
 
     create_connection(mobile_btn.Activated, function()
         setMenuOpen(not getMenuOpen())
@@ -696,6 +703,7 @@ local function createMobileButton()
 end
 
 createMobileButton()   
+menu["create_toggle_pill"] = createMobileButton
 
     local scheme_map = {
         Accent = "accent", Text = "active_text", SubText = "inactive_text", Main = "section",
@@ -1172,6 +1180,7 @@ createMobileButton()
 
     local context_action_service = cloneref(game:GetService("ContextActionService"))
     local context_action_click = tostring({}):sub(math_random(8,12))
+    local context_action_menu = tostring({}):sub(math_random(8,12))
     local context_action_scroll = tostring({}):sub(math_random(8,12))
     local context_action_typing = tostring({}):sub(math_random(8,12))
     local context_action_typing_core = tostring({}):sub(math_random(8,12))
@@ -1291,6 +1300,8 @@ createMobileButton()
     local menu_open = true
     local menu_tick = clock()
     local pop_menu = nil
+    local toggle_menu_from_key = nil
+    local menu_key_held = false
     local old_text = ""
     local searching = nil
     local hud_frames = {}
@@ -1678,6 +1689,25 @@ createMobileButton()
         ["Transparency"] = 1,
         ["Visible"] = true
     })
+    ui.hide_hit = drawing_proxy["new"]("Square", {
+        ["Parent"] = ui.inside,
+        ["Position"] = udim2_new(0, footer_icon_x + 30, 1, -31),
+        ["Size"] = udim2_new(0, 20, 0, 20),
+        ["Filled"] = true,
+        ["Transparency"] = 0,
+        ["Visible"] = true
+    })
+    ui.hide_line = drawing_proxy["new"]("Square", {
+        ["Parent"] = ui.hide_hit,
+        ["Position"] = udim2_new(0.5, -5, 0.5, -1),
+        ["Size"] = udim2_new(0, 10, 0, 2),
+        ["Color"] = menu["colors"]["inactive_text"],
+        ["Filled"] = true,
+        ["Transparency"] = 1,
+        ["ZIndex"] = 2,
+        ["Visible"] = true
+    })
+
     ui.tab_line = drawing_proxy["new"]("Square", {
         ["Parent"] = ui.inside,
         ["Position"] = udim2_new(0, 0, 0, 0),
@@ -1795,6 +1825,8 @@ createMobileButton()
     drag_frame = ui.drag_frame
     drag_inside = ui.drag_inside
     drag_logo = ui.drag_logo
+    hide_hit = ui.hide_hit
+    hide_line = ui.hide_line
 
     local tooltip_border = drawing_proxy["new"]("Image", {
         ["Position"] = udim2_new(0, 0, 0, 0),
@@ -1875,7 +1907,7 @@ createMobileButton()
             ["value"] = true,
             ["original_value"] = false,
             ["set_activated"] = LPH_NO_VIRTUALIZE(function()
-                pop_menu()
+                toggle_menu_from_key()
             end)
         }
     }
@@ -5205,6 +5237,10 @@ createMobileButton()
 
         menu_open = not menu_open
 
+        if type(menu["refresh_toggle_pill"]) == "function" then
+            menu["refresh_toggle_pill"]()
+        end
+
         local half_transparency = menu_open and half_transparency or hide_transparency
         local transparency = menu_open and show_transparency or hide_transparency
 
@@ -5228,6 +5264,7 @@ createMobileButton()
         tween(search_image, transparency, exponential, out, 0.18)
         tween(themes_image, transparency, exponential, out, 0.18)
         tween(settings_image, transparency, exponential, out, 0.18)
+        tween(ui.hide_line, half_transparency, exponential, out, 0.18)
         tween(tab_line, half_transparency, exponential, out, 0.18)
         tween(search_border, transparency, exponential, out, 0.18)
         tween(search_inside, transparency, exponential, out, 0.18)
@@ -5298,6 +5335,40 @@ createMobileButton()
             hovering = create_connection(menu["pointer_moved"], handle_hover)
         end
     end)
+
+    local release_menu_key = LPH_NO_VIRTUALIZE(function()
+        menu_key_held = false
+    end)
+
+    toggle_menu_from_key = LPH_NO_VIRTUALIZE(function()
+        if actives["binding"] ~= nil then
+            return
+        end
+
+        -- one press can arrive through more than one service and some
+        -- executors report one press twice. the menu toggles once when
+        -- the key goes down and again only after the key is released
+        if menu_key_held then
+            return
+        end
+
+        menu_key_held = true
+        delay(0.5, release_menu_key)
+        pop_menu()
+    end)
+
+    local bind_menu_key = LPH_NO_VIRTUALIZE(function()
+        context_action_service:UnbindAction(context_action_menu)
+        context_action_service:BindAction(context_action_menu, function(_, state)
+            if state == Enum["UserInputState"]["Begin"] then
+                toggle_menu_from_key()
+            elseif state ~= Enum["UserInputState"]["Change"] then
+                release_menu_key()
+            end
+        end, false, keybind_data[1]["key"])
+    end)
+
+    menu["bind_menu_key"] = bind_menu_key
 
     if menu["touch_only"] then
         menu["touch_box"] = create_instance("TextBox", {
@@ -5393,7 +5464,7 @@ createMobileButton()
                     ["Position"] = udim2_new(0, 0, 0, 0),
                     ["Size"] = udim2_new(1, 0, 1, 0),
                     ["Active"] = false,
-                    ["ZIndex"] = 99,
+                    ["ZIndex"] = 3000,
                     ["Visible"] = true,
                     ["Parent"] = ui.frame["object"]["instance"]
                 })
@@ -5505,12 +5576,21 @@ createMobileButton()
                 local is_key = user_input_type == key or input["KeyCode"] == key
 
                 if is_key then
-                    local method = keybind["method"]
+                    -- entry 1 is the menu key. its activation function
+                    -- shows or hides the menu, so it always toggles
+                    if element == 1 then
+                        if actives["binding"] == nil then
+                            keybind["activated"] = not keybind["activated"]
+                            keybind["set_activated"](keybind, keybind["activated"])
+                        end
+                    else
+                        local method = keybind["method"]
 
-                    if method == 1 then
-                        keybind:set_activated(not keybind["activated"])
-                    elseif method == 3 then
-                        keybind:set_activated(true)
+                        if method == 1 then
+                            keybind:set_activated(not keybind["activated"])
+                        elseif method == 3 then
+                            keybind:set_activated(true)
+                        end
                     end
                 end
             end
@@ -5523,6 +5603,12 @@ createMobileButton()
 
     create_connection(user_input_service["InputEnded"], LPH_NO_VIRTUALIZE(function(input, gpe)
         if not gpe then
+            local menu_key = keybind_data[1]["key"]
+
+            if input["KeyCode"] == menu_key or input["UserInputType"] == menu_key then
+                release_menu_key()
+            end
+
             for _, keybind in keybind_data do
                 local key = keybind["key"]
                 local is_key = input["UserInputType"] == key or input["KeyCode"] == key
@@ -7085,7 +7171,7 @@ createMobileButton()
                         ["standalone"] = true,
                         ["set_activated"] = function(_, activated)
                             if activated ~= false then
-                                new_element["on_key_press"]:Fire()
+                                new_element["on_key_press"]:Fire(activated == true)
                             end
                         end
                     }
@@ -8987,6 +9073,18 @@ end)
             end)
         end
 
+        create_click_connection(frame, ui.hide_hit, function()
+            if menu_open then
+                pop_menu()
+            end
+        end)
+
+        create_hover_connection(frame, ui.hide_hit, function()
+            tween(ui.hide_line, {Color = menu["colors"]["highlighted"]}, circular, out, 0.15)
+        end, function()
+            tween(ui.hide_line, {Color = menu["colors"]["inactive_text"]}, circular, out, 0.15)
+        end)
+
         create_click_connection(frame, settings_image, function()
             if actives["settings"] == settings_section then
                 close_settings(settings_section)
@@ -10074,7 +10172,7 @@ end)
                 ["method"] = (properties["mode"] == "Hold" and 3) or (properties["mode"] == "Always" and 2) or 1,
                 ["set_activated"] = function(_, activated)
                     if activated ~= false then
-                        el["on_key_press"]:Fire()
+                        el["on_key_press"]:Fire(activated == true)
                     end
                 end
             }
@@ -10513,6 +10611,10 @@ end)
             self["_press_connections"] = self["_press_connections"] or {}
             self["_press_connections"][#self["_press_connections"] + 1] = self["on_key_press"]:Connect(callback)
             return self
+        end
+
+        if props["Callback"] then
+            el:OnPressed(props["Callback"])
         end
 
         local keybind_id = el["keybind_id"]
@@ -12317,6 +12419,8 @@ function window:SetKeybind(key)
         pcall(element["set_key"], element, key)
     end
 
+    bind_menu_key()
+
     return self
 end
 
@@ -12325,6 +12429,11 @@ function window:GetKeybind()
 end
 
 window.Keybind = keybind_data[1]["key"]
+bind_menu_key()
+
+if Library.TogglePill ~= false and type(menu["create_toggle_pill"]) == "function" then
+    pcall(menu["create_toggle_pill"], true)
+end
 
 local initial_icon = config["Icon"]
 
@@ -12450,6 +12559,7 @@ function window:Destroy()
     context_action_service:UnbindAction(context_action_typing)
     context_action_service:UnbindCoreAction(context_action_typing_core)
     context_action_service:UnbindAction(context_action_scroll)
+    context_action_service:UnbindAction(context_action_menu)
 
     user_input_service["MouseIconEnabled"] = true
 
